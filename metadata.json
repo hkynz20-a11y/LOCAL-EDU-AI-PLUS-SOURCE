@@ -1,0 +1,6 @@
+{
+  "name": "LOCAL EDU AI+",
+  "description": "Nền tảng giáo dục số tích hợp AI hỗ trợ dạy và học môn Giáo dục địa phương thành phố Đà Nẵng lớp 11.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
