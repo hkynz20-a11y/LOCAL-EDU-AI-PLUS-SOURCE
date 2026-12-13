@@ -13,6 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { getTopicGrade } from '../data/curriculum';
 import type {
   CognitiveLevel,
   Question,
@@ -23,7 +24,9 @@ import type {
 import {
   apiRequest,
   COGNITIVE_LEVEL_LABELS,
+  GRADE_LABELS,
   QUESTION_TYPE_LABELS,
+  TOPIC_LABELS_SHORT,
   type ClassroomSession,
   type TeacherOverviewResponse,
 } from '../utils/api';
@@ -89,6 +92,7 @@ export function TeacherSpace({
   const [csOptions, setCsOptions] = useState('Cô lập địch và bảo toàn lực lượng, Phục kích đường biển, Cả hai ý trên');
 
   const [exTitle, setExTitle] = useState('Kiểm tra 15 phút – Chủ đề 1');
+  const [exClassId, setExClassId] = useState('CLS-11A1');
   const [exTopic, setExTopic] = useState<number | 'all'>(1);
   const [exCount, setExCount] = useState(8);
   const [exDuration, setExDuration] = useState(15);
@@ -116,19 +120,19 @@ export function TeacherSpace({
   if (!isTeacher) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-        <div className="glass-panel rounded-2xl p-8 text-center space-y-4">
+        <div className="edu-panel rounded-2xl p-8 text-center space-y-4">
           <h1 className="font-display text-2xl font-bold text-slate-900">
             Không gian Giáo viên THPT
           </h1>
           <p className="text-sm text-slate-600">
-            Khu vực này dành cho Giáo viên và Quản trị viên để soạn giáo án AI, tạo slide trình chiếu, duyệt câu hỏi kiểm tra, tổ chức tương tác lớp học và xem báo cáo kết quả học sinh.
+            Khu vực này dành cho Giáo viên và Quản trị viên để soạn giáo án AI, tạo slide trình chiếu, duyệt câu hỏi kiểm tra, tổ chức tương tác lớp học và xem báo cáo kết quả học sinh. Thầy/cô có thể đăng nhập hoặc chọn thẻ <strong>Đăng ký Giáo viên</strong> ngay trong cửa sổ tài khoản.
           </p>
           <button
             type="button"
             onClick={onOpenAuth}
-            className="rounded-xl bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 cursor-pointer"
+            className="rounded-xl bg-[#1d4ed8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
           >
-            Đăng nhập tài khoản Giáo viên (hoặc [DEMO] Giáo viên)
+            Đăng nhập / Đăng ký Giáo viên (hoặc [DEMO] Giáo viên)
           </button>
         </div>
       </div>
@@ -223,22 +227,35 @@ export function TeacherSpace({
   };
 
   const handleApproveQuestion = async (q: Question) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
     const edited = editedPending[q.id];
-    await apiRequest(`/api/teacher/questions/${q.id}/approve`, {
-      method: 'POST',
-      body: JSON.stringify({
-        prompt: edited?.prompt ?? q.prompt,
-        correctAnswer: edited?.correctAnswer ?? q.correctAnswer,
-        explanation: edited?.explanation ?? q.explanation,
-      }),
-    });
-    setStatusMsg('Đã duyệt câu hỏi vào ngân hàng chính thức.');
-    await Promise.all([loadTeacherData(), onQuestionsChanged()]);
+    try {
+      await apiRequest(`/api/teacher/questions/${q.id}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: edited?.prompt ?? q.prompt,
+          correctAnswer: edited?.correctAnswer ?? q.correctAnswer,
+          explanation: edited?.explanation ?? q.explanation,
+        }),
+      });
+      setStatusMsg('Đã duyệt câu hỏi vào ngân hàng chính thức.');
+      await Promise.all([loadTeacherData(), onQuestionsChanged()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không thể phê duyệt câu hỏi.');
+    }
   };
 
   const handleDeleteQuestion = async (id: string) => {
-    await apiRequest(`/api/teacher/questions/${id}`, { method: 'DELETE' });
-    await Promise.all([loadTeacherData(), onQuestionsChanged()]);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await apiRequest(`/api/teacher/questions/${id}`, { method: 'DELETE' });
+      setStatusMsg('Đã xoá câu hỏi khỏi hàng chờ.');
+      await Promise.all([loadTeacherData(), onQuestionsChanged()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không thể xoá câu hỏi.');
+    }
   };
 
   const handleCreateClassroom = async (e: React.FormEvent) => {
@@ -276,6 +293,7 @@ export function TeacherSpace({
           method: 'POST',
           body: JSON.stringify({
             title: exTitle,
+            classId: exClassId,
             topicId: exTopic === 'all' ? null : exTopic,
             durationMinutes: exDuration,
             questionCount: exCount,
@@ -308,13 +326,13 @@ export function TeacherSpace({
           `"${s.fullName}","${s.email}","${s.className || ''}",${s.completedLessons},${s.totalLessons},${s.completionPct},${s.avgScore ?? ''},${s.examCount}`
       )
       .join('\n');
-    downloadTextFile('bao-cao-lop-11-gddp-danang.csv', '\uFEFF' + header + rows);
+    downloadTextFile('bao-cao-gddp-danang-thpt.csv', '\uFEFF' + header + rows);
   };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
       {/* Header */}
-      <div className="glass-panel rounded-2xl p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between no-print">
+      <div className="edu-panel rounded-2xl p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between no-print">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
             Không gian Giáo viên · LOCAL EDU AI+
@@ -324,7 +342,7 @@ export function TeacherSpace({
           </p>
         </div>
 
-        <div className="flex flex-nowrap overflow-x-auto gap-1 bg-sky-50 p-1 rounded-xl border border-sky-100 shrink-0">
+        <div className="flex flex-nowrap overflow-x-auto gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
           {[
             { id: 'lesson' as const, label: 'Giáo án AI', icon: FileText },
             { id: 'slides' as const, label: 'Slide & Trình chiếu', icon: Presentation },
@@ -340,7 +358,7 @@ export function TeacherSpace({
                 onClick={() => setTab(t.id)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === t.id
-                    ? 'bg-white text-sky-900 shadow-sm'
+                    ? 'bg-white text-[#0f2847] shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -368,24 +386,29 @@ export function TeacherSpace({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
             onSubmit={handleGenerateLessonPlan}
-            className="lg:col-span-4 rounded-2xl border border-sky-100 bg-white/95 p-5 space-y-4 h-fit no-print"
+            className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 space-y-4 h-fit no-print"
           >
             <h2 className="font-display text-lg font-bold text-slate-900">
               Thông số Kế hoạch bài dạy
             </h2>
             <div>
               <label htmlFor="lp-topic" className="block text-xs font-semibold text-slate-700 mb-1">
-                Chủ đề (1–6)
+                Chủ đề (Lớp 10 · 11 · 12)
               </label>
               <select
                 id="lp-topic"
                 value={lpTopic}
-                onChange={(e) => setLpTopic(Number(e.target.value))}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  setLpTopic(id);
+                  const found = topics.find((t) => t.id === id);
+                  if (found) setLpTitle(found.title);
+                }}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 {topics.map((t) => (
                   <option key={t.id} value={t.id}>
-                    Chủ đề {t.id}: {t.shortTitle}
+                    {TOPIC_LABELS_SHORT[t.id] || `Lớp ${t.grade ?? getTopicGrade(t.id)} · CĐ ${t.id}: ${t.shortTitle}`}
                   </option>
                 ))}
               </select>
@@ -432,14 +455,14 @@ export function TeacherSpace({
             <button
               type="submit"
               disabled={lpLoading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-60 cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1d4ed8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1e40af] disabled:opacity-60 cursor-pointer"
             >
               <Sparkles className="h-4 w-4" />
               <span>{lpLoading ? 'Đang soạn giáo án...' : 'Soạn giáo án bằng AI'}</span>
             </button>
           </form>
 
-          <div className="lg:col-span-8 rounded-2xl border border-sky-100 bg-white/95 p-5 space-y-4">
+          <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 no-print">
               <h2 className="font-display text-lg font-bold text-slate-900">
                 Xem trước & Chỉnh sửa giáo án
@@ -489,21 +512,26 @@ export function TeacherSpace({
         <div className="space-y-6">
           <form
             onSubmit={handleGenerateSlides}
-            className="rounded-2xl border border-sky-100 bg-white/95 p-5 grid grid-cols-1 gap-4 md:grid-cols-12 items-end"
+            className="rounded-2xl border border-slate-200 bg-white p-5 grid grid-cols-1 gap-4 md:grid-cols-12 items-end"
           >
             <div className="md:col-span-3">
               <label htmlFor="sl-topic" className="block text-xs font-semibold text-slate-700 mb-1">
-                Chủ đề
+                Chủ đề (Lớp 10 · 11 · 12)
               </label>
               <select
                 id="sl-topic"
                 value={slTopic}
-                onChange={(e) => setSlTopic(Number(e.target.value))}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  setSlTopic(id);
+                  const found = topics.find((t) => t.id === id);
+                  if (found) setSlTitle(found.title);
+                }}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 {topics.map((t) => (
                   <option key={t.id} value={t.id}>
-                    Chủ đề {t.id}: {t.shortTitle}
+                    {TOPIC_LABELS_SHORT[t.id] || `Lớp ${t.grade ?? getTopicGrade(t.id)} · CĐ ${t.id}: ${t.shortTitle}`}
                   </option>
                 ))}
               </select>
@@ -539,7 +567,7 @@ export function TeacherSpace({
               <button
                 type="submit"
                 disabled={slLoading}
-                className="flex-1 rounded-xl bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-60 cursor-pointer"
+                className="flex-1 rounded-xl bg-[#1d4ed8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1e40af] disabled:opacity-60 cursor-pointer"
               >
                 {slLoading ? 'Đang tạo...' : 'Tạo Slide AI'}
               </button>
@@ -565,7 +593,7 @@ export function TeacherSpace({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => handleSaveActivity('slides', slTopic, slTitle, slides)}
+                    onClick={() => handleSaveActivity('slide_deck', slTopic, slTitle, slides)}
                     className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
                   >
                     Lưu bộ slide
@@ -594,16 +622,16 @@ export function TeacherSpace({
                 {slides.map((s, idx) => (
                   <div
                     key={s.slideNumber}
-                    className="rounded-2xl border border-sky-100 bg-white/95 p-5 space-y-3"
+                    className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-sky-800">
+                      <span className="text-xs font-bold text-[#1d4ed8]">
                         Slide {idx + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => setPresentIdx(idx)}
-                        className="text-xs font-semibold text-sky-700 hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-[#1d4ed8] hover:underline cursor-pointer"
                       >
                         Trình chiếu từ đây
                       </button>
@@ -647,10 +675,10 @@ export function TeacherSpace({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex flex-col justify-between bg-gradient-to-br from-sky-900 via-sky-800 to-slate-900 p-8 sm:p-14 text-white"
+          className="fixed inset-0 z-50 flex flex-col justify-between bg-gradient-to-br from-[#0f2847] via-[#13315c] to-[#091b33] p-8 sm:p-14 text-white"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-sky-200">
+            <span className="text-xs font-semibold text-blue-200">
               {slTitle} · Slide {presentIdx + 1}/{slides.length}
             </span>
             <button
@@ -667,12 +695,12 @@ export function TeacherSpace({
             <h2 className="font-display text-3xl sm:text-5xl font-extrabold leading-tight">
               {slides[presentIdx].title}
             </h2>
-            <ul className="space-y-3 text-lg sm:text-2xl text-sky-50 list-disc pl-6">
+            <ul className="space-y-3 text-lg sm:text-2xl text-slate-100 list-disc pl-6">
               {slides[presentIdx].bullets.filter(Boolean).map((b, i) => (
                 <li key={i}>{b}</li>
               ))}
             </ul>
-            <p className="text-sm text-sky-200 pt-4 border-t border-white/15">
+            <p className="text-sm text-blue-200 pt-4 border-t border-white/15">
               Ghi chú giáo viên: {slides[presentIdx].speakerNotes}
             </p>
           </div>
@@ -694,7 +722,7 @@ export function TeacherSpace({
                   i !== null && i < slides.length - 1 ? i + 1 : i
                 )
               }
-              className="rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-sky-900 disabled:opacity-40 cursor-pointer"
+              className="rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-[#0f2847] disabled:opacity-40 cursor-pointer"
             >
               Slide tiếp theo →
             </button>
@@ -707,11 +735,11 @@ export function TeacherSpace({
         <div className="space-y-6">
           <form
             onSubmit={handleGenerateQuestions}
-            className="rounded-2xl border border-sky-100 bg-white/95 p-5 grid grid-cols-1 gap-4 sm:grid-cols-5 items-end"
+            className="rounded-2xl border border-slate-200 bg-white p-5 grid grid-cols-1 gap-4 sm:grid-cols-5 items-end"
           >
             <div>
               <label htmlFor="qg-topic" className="block text-xs font-semibold text-slate-700 mb-1">
-                Chủ đề
+                Chủ đề (L10–12)
               </label>
               <select
                 id="qg-topic"
@@ -721,7 +749,7 @@ export function TeacherSpace({
               >
                 {topics.map((t) => (
                   <option key={t.id} value={t.id}>
-                    Chủ đề {t.id}
+                    {TOPIC_LABELS_SHORT[t.id] || `Lớp ${t.grade ?? getTopicGrade(t.id)} · Chủ đề ${t.id}`}
                   </option>
                 ))}
               </select>
@@ -777,7 +805,7 @@ export function TeacherSpace({
             <button
               type="submit"
               disabled={qLoading}
-              className="rounded-xl bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-60 cursor-pointer"
+              className="rounded-xl bg-[#1d4ed8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1e40af] disabled:opacity-60 cursor-pointer"
             >
               {qLoading ? 'Đang sinh...' : 'Sinh câu hỏi AI'}
             </button>
@@ -801,11 +829,11 @@ export function TeacherSpace({
                 return (
                   <div
                     key={q.id}
-                    className="rounded-2xl border border-amber-200 bg-white/95 p-5 space-y-3"
+                    className="rounded-2xl border border-amber-200 bg-white p-5 space-y-3"
                   >
                     <div className="flex items-center justify-between text-xs text-slate-500">
                       <span>
-                        Chủ đề {q.topicId} · {QUESTION_TYPE_LABELS[q.type]} · Trang {q.docPage}
+                        {GRADE_LABELS[q.grade ?? getTopicGrade(q.topicId)]} · {TOPIC_LABELS_SHORT[q.topicId] || `Chủ đề ${q.topicId}`} · {QUESTION_TYPE_LABELS[q.type]} · Trang {q.docPage}
                       </span>
                       <span className="font-semibold text-amber-700">Chờ duyệt</span>
                     </div>
@@ -878,7 +906,7 @@ export function TeacherSpace({
           <div className="lg:col-span-6 space-y-6">
             <form
               onSubmit={handleCreateClassroom}
-              className="rounded-2xl border border-sky-100 bg-white/95 p-5 space-y-3.5"
+              className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3.5"
             >
               <h2 className="font-display text-lg font-bold text-slate-900">
                 Mở phiên tương tác lớp học (Bình chọn / Hỏi đáp)
@@ -915,7 +943,7 @@ export function TeacherSpace({
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1d4ed8] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
                 <span>Tạo phiên tương tác</span>
@@ -924,10 +952,10 @@ export function TeacherSpace({
 
             <form
               onSubmit={handleAssignExam}
-              className="rounded-2xl border border-sky-100 bg-white/95 p-5 space-y-3.5"
+              className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3.5"
             >
               <h2 className="font-display text-lg font-bold text-slate-900">
-                Giao đề kiểm tra trực tuyến cho lớp 11A1
+                Giao đề kiểm tra trực tuyến theo lớp
               </h2>
               <input
                 type="text"
@@ -936,50 +964,92 @@ export function TeacherSpace({
                 onChange={(e) => setExTitle(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              <div className="grid grid-cols-3 gap-3">
-                <select
-                  value={exTopic}
-                  onChange={(e) =>
-                    setExTopic(e.target.value === 'all' ? 'all' : Number(e.target.value))
-                  }
-                  className="rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
-                >
-                  <option value="all">Tổng hợp</option>
-                  {topics.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      Chủ đề {t.id}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={3}
-                  max={30}
-                  value={exCount}
-                  onChange={(e) => setExCount(Number(e.target.value))}
-                  aria-label="Số câu hỏi"
-                  className="rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
-                />
-                <input
-                  type="number"
-                  min={5}
-                  max={90}
-                  value={exDuration}
-                  onChange={(e) => setExDuration(Number(e.target.value))}
-                  aria-label="Thời gian phút"
-                  className="rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="ex-assign-class" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Lớp nhận đề
+                  </label>
+                  <select
+                    id="ex-assign-class"
+                    value={exClassId}
+                    onChange={(e) => setExClassId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
+                  >
+                    {(overview?.classes?.length
+                      ? overview.classes
+                      : [
+                          { id: 'CLS-10A1', name: 'Lớp 10A1', code: 'GD10-A1' },
+                          { id: 'CLS-11A1', name: 'Lớp 11A1', code: 'GD11-A1' },
+                          { id: 'CLS-12A1', name: 'Lớp 12A1', code: 'GD12-A1' },
+                        ]
+                    ).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="ex-assign-topic" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Chủ đề kiểm tra
+                  </label>
+                  <select
+                    id="ex-assign-topic"
+                    value={exTopic}
+                    onChange={(e) =>
+                      setExTopic(e.target.value === 'all' ? 'all' : Number(e.target.value))
+                    }
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
+                  >
+                    <option value="all">Tổng hợp</option>
+                    {topics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {TOPIC_LABELS_SHORT[t.id] || `Chủ đề ${t.id}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="ex-assign-count" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Số câu hỏi
+                  </label>
+                  <input
+                    id="ex-assign-count"
+                    type="number"
+                    min={3}
+                    max={30}
+                    value={exCount}
+                    onChange={(e) => setExCount(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ex-assign-dur" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Thời gian (phút)
+                  </label>
+                  <input
+                    id="ex-assign-dur"
+                    type="number"
+                    min={5}
+                    max={90}
+                    value={exDuration}
+                    onChange={(e) => setExDuration(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
+                  />
+                </div>
               </div>
               <button
                 type="submit"
-                className="rounded-xl bg-sky-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="rounded-xl bg-[#1d4ed8] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
                 Giao đề kiểm tra
               </button>
             </form>
           </div>
 
-          <div className="lg:col-span-6 rounded-2xl border border-sky-100 bg-white/95 p-5 space-y-4">
+          <div className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-bold text-slate-900">
               Phiên tương tác & Phản hồi học sinh
             </h2>
@@ -988,7 +1058,7 @@ export function TeacherSpace({
                 <div key={s.id} className="rounded-xl border border-slate-200 p-4 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-sm text-slate-900">{s.title}</span>
-                    <span className="font-mono-data text-xs font-bold text-sky-800">
+                    <span className="font-mono-data text-xs font-bold text-[#1d4ed8]">
                       Mã: {s.code}
                     </span>
                   </div>
@@ -1013,7 +1083,7 @@ export function TeacherSpace({
       {/* TAB 5: ANALYTICS & EXPORT */}
       {tab === 'analytics' && overview && (
         <div className="space-y-6">
-          <div className="rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-lg font-bold text-slate-900">
                 Bảng theo dõi tiến độ & Điểm số học sinh
@@ -1021,7 +1091,7 @@ export function TeacherSpace({
               <button
                 type="button"
                 onClick={handleExportReportCsv}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1d4ed8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
               >
                 <Download className="h-4 w-4" />
                 <span>Xuất báo cáo CSV</span>
@@ -1046,7 +1116,7 @@ export function TeacherSpace({
                         {stu.fullName} {stu.isDemo ? '[DEMO]' : ''}
                       </td>
                       <td className="py-3 pr-4 text-slate-600">{stu.className || '—'}</td>
-                      <td className="py-3 pr-4 text-sky-900 font-medium">
+                      <td className="py-3 pr-4 text-[#0f2847] font-medium">
                         {stu.completedLessons}/{stu.totalLessons} ({stu.completionPct}%)
                       </td>
                       <td className="py-3 pr-4 font-mono-data">
@@ -1061,7 +1131,7 @@ export function TeacherSpace({
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
               <h3 className="font-display text-base font-bold text-slate-900">
                 Câu hỏi học sinh hay trả lời sai
               </h3>
@@ -1073,7 +1143,7 @@ export function TeacherSpace({
                 overview.commonMistakes.map((m) => (
                   <div key={m.questionId} className="rounded-xl border border-slate-200 p-3 text-xs space-y-1">
                     <div className="font-semibold text-red-700 tabular-nums">
-                      Chủ đề {m.topicId} · {m.count} lượt sai
+                      {TOPIC_LABELS_SHORT[m.topicId] || `Chủ đề ${m.topicId}`} · {m.count} lượt sai
                     </div>
                     <p className="text-slate-800">{m.prompt}</p>
                   </div>
@@ -1081,7 +1151,7 @@ export function TeacherSpace({
               )}
             </div>
 
-            <div className="rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
               <h3 className="font-display text-base font-bold text-slate-900">
                 Học liệu giảng dạy đã lưu ({overview.activities.length})
               </h3>
@@ -1095,7 +1165,7 @@ export function TeacherSpace({
                     <div>
                       <p className="font-bold text-slate-900">{act.title}</p>
                       <p className="text-slate-500">
-                        Chủ đề {act.topicId} · {act.activityType}
+                        {TOPIC_LABELS_SHORT[act.topicId] || `Chủ đề ${act.topicId}`} · {act.activityType}
                       </p>
                     </div>
                     <span className="text-slate-400">

@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OFFICIAL_TOPICS, SOURCE_PAGE_CHUNKS, getLessonsByTopicMap } from '../data/curriculum';
+import {
+  ALL_TOPICS,
+  GRADE_10_TOPICS,
+  GRADE_12_TOPICS,
+  OFFICIAL_TOPICS,
+  SOURCE_PAGE_CHUNKS,
+  getLessonsByTopicMap,
+  getTopicsByGrade,
+} from '../data/curriculum';
 import { OFFICIAL_QUESTION_BANK } from '../data/questionBank';
 import { DANANG_LANDMARKS } from '../data/discoveryAndArchive';
 import { retrieveRelevantChunks, normalizeVietnamese } from './rag';
@@ -11,7 +19,7 @@ import {
   gradeExamSubmission,
 } from './quiz';
 
-test('curriculum preserves exactly 6 official topics in official order without a 7th topic', () => {
+test('curriculum preserves exactly 6 official Grade 11 topics in official order without a 7th topic', () => {
   assert.equal(OFFICIAL_TOPICS.length, 6);
   assert.deepEqual(
     OFFICIAL_TOPICS.map((t) => t.title),
@@ -35,7 +43,28 @@ test('curriculum preserves exactly 6 official topics in official order without a
   }
 });
 
-test('RAG retrieval finds exact PDF sources and pages for core queries across all 6 topics', () => {
+test('Grade 10 and Grade 12 official curricula integrate cleanly alongside Grade 11 (16 topics, 33 lessons)', () => {
+  assert.equal(GRADE_10_TOPICS.length, 5);
+  assert.equal(GRADE_12_TOPICS.length, 5);
+  assert.equal(ALL_TOPICS.length, 16);
+  assert.equal(getTopicsByGrade(10).length, 5);
+  assert.equal(getTopicsByGrade(11).length, 6);
+  assert.equal(getTopicsByGrade(12).length, 5);
+
+  const totalLessons = ALL_TOPICS.reduce((acc, t) => acc + t.lessons.length, 0);
+  assert.equal(totalLessons, 33);
+
+  for (const topic of [...GRADE_10_TOPICS, ...GRADE_12_TOPICS]) {
+    assert.equal(topic.lessons.length, 2, `Topic ${topic.id} must have 2 complete lessons`);
+    for (const lesson of topic.lessons) {
+      assert.ok(lesson.sections.length >= 1);
+      assert.ok(lesson.flashcards.length >= 1);
+      assert.ok(lesson.reinforcementQuestions.length >= 2);
+    }
+  }
+});
+
+test('RAG retrieval finds exact PDF sources and pages for core queries across Grades 10, 11, and 12', () => {
   const boBo = retrieveRelevantChunks('Chiến thắng Bồ Bồ 1954', SOURCE_PAGE_CHUNKS);
   assert.ok(boBo.length > 0);
   assert.equal(boBo[0].chunk.topicId, 1);
@@ -60,15 +89,59 @@ test('RAG retrieval finds exact PDF sources and pages for core queries across al
   assert.ok(qd72.length > 0);
   assert.equal(qd72[0].chunk.topicId, 6);
 
+  // Grade 10 RAG checks
+  const namO = retrieveRelevantChunks('Nước mắm Nam Ô đá mỹ nghệ Non Nước', SOURCE_PAGE_CHUNKS, undefined, 5, 10);
+  assert.ok(namO.length > 0);
+  assert.equal(namO[0].chunk.topicId, 104);
+
+  const sonTra = retrieveRelevantChunks('Bán đảo Sơn Trà Voọc chà vá chân nâu', SOURCE_PAGE_CHUNKS, undefined, 5, 10);
+  assert.ok(sonTra.length > 0);
+  assert.equal(sonTra[0].chunk.topicId, 105);
+
+  // Grade 12 RAG checks
+  const thoaiNgocHau = retrieveRelevantChunks('Thoại Ngọc Hầu kênh Vĩnh Tế', SOURCE_PAGE_CHUNKS, undefined, 5, 12);
+  assert.ok(thoaiNgocHau.length > 0);
+  assert.equal(thoaiNgocHau[0].chunk.topicId, 121);
+
+  const phanHuynhDieu = retrieveRelevantChunks('Nhạc sĩ Phan Huỳnh Điểu Đoàn Vệ quốc quân', SOURCE_PAGE_CHUNKS, undefined, 5, 12);
+  assert.ok(phanHuynhDieu.length > 0);
+  assert.equal(phanHuynhDieu[0].chunk.topicId, 123);
+
+  const doThiHoa = retrieveRelevantChunks('Quá trình đô thị hoá Đà Nẵng trực thuộc Trung ương 1997', SOURCE_PAGE_CHUNKS, undefined, 5, 12);
+  assert.ok(doThiHoa.length > 0);
+  assert.equal(doThiHoa[0].chunk.topicId, 124);
+
   const unrelated = retrieveRelevantChunks('Lập trình lượng tử trên sao Hoả 2099', SOURCE_PAGE_CHUNKS);
   assert.equal(unrelated.length, 0);
 });
 
-test('Question bank covers all 6 topics and grading engine scores accurately', () => {
+test('Question bank covers Grades 10, 11, and 12 and grading engine filters & scores accurately', () => {
   for (let topicId = 1; topicId <= 6; topicId++) {
     const count = OFFICIAL_QUESTION_BANK.filter((q) => q.topicId === topicId).length;
     assert.ok(count >= 6, `Topic ${topicId} must have at least 6 verified questions`);
   }
+
+  const g10Exam = buildExamQuestions(OFFICIAL_QUESTION_BANK, {
+    mode: 'comprehensive',
+    grade: 10,
+    questionCount: 5,
+    durationMinutes: 15,
+    shuffleQuestions: false,
+    shuffleOptions: false,
+  });
+  assert.equal(g10Exam.length, 5);
+  assert.ok(g10Exam.every((q) => (q.grade ?? 11) === 10));
+
+  const g12Exam = buildExamQuestions(OFFICIAL_QUESTION_BANK, {
+    mode: 'comprehensive',
+    grade: 12,
+    questionCount: 5,
+    durationMinutes: 15,
+    shuffleQuestions: false,
+    shuffleOptions: false,
+  });
+  assert.equal(g12Exam.length, 5);
+  assert.ok(g12Exam.every((q) => (q.grade ?? 11) === 12));
 
   const exam = buildExamQuestions(OFFICIAL_QUESTION_BANK, {
     mode: 'topic',
@@ -97,18 +170,28 @@ test('Question bank covers all 6 topics and grading engine scores accurately', (
   assert.equal(graded.score, 10);
 
   const stats = computeTopicMasteryStats([graded], ['CD1-B1'], getLessonsByTopicMap());
-  assert.equal(stats[0].completedLessons, 1);
-  assert.equal(stats[0].avgAccuracy, 100);
+  assert.equal(stats.length, 16);
+  const t1Stat = stats.find((s) => s.topicId === 1);
+  assert.equal(t1Stat?.completedLessons, 1);
+  assert.equal(t1Stat?.avgAccuracy, 100);
 
   const achs = evaluateAchievements({
     completedLessonsCount: 1,
-    totalLessonsCount: 13,
+    totalLessonsCount: 33,
     examAttempts: [graded],
     notesCount: 3,
     gamesPlayedCount: 2,
   });
   assert.equal(achs.find((a) => a.id === 'ach-high-score')?.unlocked, true);
   assert.equal(achs.find((a) => a.id === 'ach-notes')?.unlocked, true);
+});
+
+test('Crossword Vietnamese normalization handles accented and unaccented inputs equivalently', () => {
+  const norm = (s: string) => normalizeVietnamese(s).replace(/\s+/g, '').toUpperCase();
+  assert.equal(norm('ĐIỆN HẢI'), 'DIENHAI');
+  assert.equal(norm('điện hải'), 'DIENHAI');
+  assert.equal(norm('SƠN TRÀ'), 'SONTRA');
+  assert.equal(norm('VĨNH TẾ'), 'VINHTE');
 });
 
 test('Da Nang Digital Discovery includes all 9 required landmarks with unique images and heritage notes', () => {
@@ -190,3 +273,15 @@ test('formatLessonPlanMarkdown and normalizeSlideDrafts produce clean teacher-ed
   assert.ok(slides[0].visualSuggestion.includes('Ảnh mặt nạ Tuồng'));
   assert.ok(slides[0].visualSuggestion.includes('Trang 34'));
 });
+
+import { hashPassword, timingSafeEqualStrings, verifyPassword } from '../../server/auth';
+
+test('auth password hashing and timing-safe passcode comparison work accurately', () => {
+  const hash = hashPassword('Admin@DaNang2026');
+  assert.equal(verifyPassword('Admin@DaNang2026', hash), true);
+  assert.equal(verifyPassword('WrongPass', hash), false);
+  assert.equal(timingSafeEqualStrings('SecretPass123', 'SecretPass123'), true);
+  assert.equal(timingSafeEqualStrings('SecretPass123', 'SecretPass124'), false);
+  assert.equal(timingSafeEqualStrings('Short', 'LongerSecret'), false);
+});
+

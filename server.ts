@@ -5,11 +5,14 @@ import fs from 'node:fs';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import {
-  OFFICIAL_TOPICS,
+  ALL_TOPICS,
+  CURRICULUM_BY_GRADE,
   PDF_DOCUMENT_URL,
   PDF_METADATA,
+  findTopicById,
   getAllLessons,
   getLessonsByTopicMap,
+  getTopicGrade,
 } from './src/data/curriculum';
 import { DANANG_LANDMARKS, DIGITAL_MATERIALS } from './src/data/discoveryAndArchive';
 import {
@@ -17,7 +20,14 @@ import {
   evaluateAchievements,
   gradeExamSubmission,
 } from './src/utils/quiz';
-import type { CognitiveLevel, ExamAttemptResult, Question, QuestionType, UserRole } from './src/types/edu';
+import type {
+  CognitiveLevel,
+  ExamAttemptResult,
+  GradeLevel,
+  Question,
+  QuestionType,
+  UserRole,
+} from './src/types/edu';
 import {
   db,
   exportDatabaseSnapshot,
@@ -33,6 +43,7 @@ import {
   requireAuth,
   requireRole,
   signAuthToken,
+  timingSafeEqualStrings,
   verifyPassword,
 } from './server/auth';
 import {
@@ -63,6 +74,7 @@ function loadQuestionsFromDb(includePending = false): Question[] {
     id: string;
     topic_id: number;
     lesson_id: string | null;
+    grade: number | null;
     type: QuestionType;
     level: CognitiveLevel;
     prompt: string;
@@ -81,10 +93,14 @@ function loadQuestionsFromDb(includePending = false): Question[] {
 
   return rows.map((r) => {
     const opts = optStmt.all(r.id) as Array<{ option_text: string }>;
+    const inferredGrade = getTopicGrade(r.topic_id);
+    const grade: GradeLevel =
+      r.grade === 10 || r.grade === 11 || r.grade === 12 ? r.grade : inferredGrade;
     return {
       id: r.id,
       topicId: r.topic_id,
       lessonId: r.lesson_id ?? undefined,
+      grade,
       type: r.type,
       level: r.level,
       prompt: r.prompt,
@@ -175,6 +191,102 @@ app.post('/api/auth/bootstrap-admin', (req, res) => {
   }
 });
 
+app.post('/api/auth/reset-admin-password', (req, res) => {
+  const clientIp = req.ip || 'unknown';
+  const rl = checkRateLimit(`admin-reset:${clientIp}`, 10, 60_000);
+  if (!rl.allowed) {
+    res.status(429).json({
+      error: `Quá nhiều lần thử khôi phục. Vui lòng đợi ${rl.retryAfterSec} giây.`,
+    });
+    return;
+  }
+
+  const envAdminPass = process.env.ADMIN_PASSCODE?.trim() ?? '';
+  if (!envAdminPass) {
+    res.status(403).json({
+      error:
+        'Chưa cấu hình biến môi trường ADMIN_PASSCODE trong Settings → Secrets để khôi phục mật khẩu quản trị.',
+    });
+    return;
+  }
+
+  const passcode = String(req.body?.passcode ?? '');
+  const email = String(req.body?.email ?? '').trim().toLowerCase();
+  const newPassword = String(req.body?.newPassword ?? '');
+
+  if (!passcode || !timingSafeEqualStrings(passcode, envAdminPass)) {
+    res.status(401).json({ error: 'Mã ADMIN_PASSCODE không chính xác.' });
+    return;
+  }
+
+  if (newPassword.length < 8) {
+    res.status(400).json({ error: 'Mật khẩu mới phải có tối thiểu 8 kí tự.' });
+    return;
+  }
+
+  let targetAdmin = email
+    ? (db
+        .prepare("SELECT id, email, full_name, created_at FROM users WHERE email = ? AND role = 'admin'")
+        .get(email) as
+        | { id: string; email: string; full_name: string; created_at: string }
+        | undefined)
+    : undefined;
+
+  if (!targetAdmin && !email) {
+    targetAdmin = db
+      .prepare("SELECT id, email, full_name, created_at FROM users WHERE role = 'admin' ORDER BY created_at ASC LIMIT 1")
+      .get() as
+      | { id: string; email: string; full_name: string; created_at: string }
+      | undefined;
+  }
+
+  const newHash = hashPassword(newPassword);
+  if (targetAdmin) {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(newHash, targetAdmin.id);
+  } else {
+    const targetEmail = email && email.includes('@') ? email : 'admin@localedu.vn';
+    const existingEmail = db
+      .prepare('SELECT id FROM users WHERE email = ?')
+      .get(targetEmail) as { id: string } | undefined;
+    if (existingEmail) {
+      res.status(409).json({
+        error: 'Email này thuộc tài khoản không phải Quản trị viên. Hãy để trống Email để khôi phục tài khoản Quản trị mặc định.',
+      });
+      return;
+    }
+    const now = new Date().toISOString();
+    const id = `USR-ADMIN-${Date.now()}`;
+    db.prepare(
+      'INSERT INTO users (id, email, full_name, password_hash, role, class_id, is_demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(id, targetEmail, 'Quản trị viên Hệ thống', newHash, 'admin', null, 0, now);
+    targetAdmin = {
+      id,
+      email: targetEmail,
+      full_name: 'Quản trị viên Hệ thống',
+      created_at: now,
+    };
+  }
+
+  const token = signAuthToken({
+    userId: targetAdmin.id,
+    email: targetAdmin.email,
+    fullName: targetAdmin.full_name,
+    role: 'admin',
+  });
+
+  res.json({
+    token,
+    user: {
+      id: targetAdmin.id,
+      email: targetAdmin.email,
+      fullName: targetAdmin.full_name,
+      role: 'admin',
+      isDemo: false,
+      createdAt: targetAdmin.created_at,
+    },
+  });
+});
+
 app.post('/api/auth/login', (req, res) => {
   const clientIp = req.ip || 'unknown';
   const rl = checkRateLimit(`login:${clientIp}`, 25, 60_000);
@@ -194,14 +306,14 @@ app.post('/api/auth/login', (req, res) => {
 
   // Support optional ADMIN_PASSCODE override login when configured in env
   const envAdminPass = process.env.ADMIN_PASSCODE?.trim() ?? '';
-  if (envAdminPass && email === 'admin@localedu.vn' && password === envAdminPass) {
+  if (envAdminPass && timingSafeEqualStrings(password, envAdminPass)) {
     let adminUser = db
-      .prepare('SELECT id, email, full_name, role, created_at FROM users WHERE email = ?')
+      .prepare("SELECT id, email, full_name, role, created_at FROM users WHERE email = ? AND role = 'admin'")
       .get(email) as
       | { id: string; email: string; full_name: string; role: UserRole; created_at: string }
       | undefined;
 
-    if (!adminUser) {
+    if (!adminUser && email === 'admin@localedu.vn') {
       const now = new Date().toISOString();
       const id = 'USR-ADMIN-ENV';
       db.prepare(
@@ -215,28 +327,31 @@ app.post('/api/auth/login', (req, res) => {
         created_at: now,
       };
     }
-    const token = signAuthToken({
-      userId: adminUser.id,
-      email: adminUser.email,
-      fullName: adminUser.full_name,
-      role: 'admin',
-    });
-    res.json({
-      token,
-      user: {
-        id: adminUser.id,
+
+    if (adminUser) {
+      const token = signAuthToken({
+        userId: adminUser.id,
         email: adminUser.email,
         fullName: adminUser.full_name,
         role: 'admin',
-        createdAt: adminUser.created_at,
-      },
-    });
-    return;
+      });
+      res.json({
+        token,
+        user: {
+          id: adminUser.id,
+          email: adminUser.email,
+          fullName: adminUser.full_name,
+          role: 'admin',
+          createdAt: adminUser.created_at,
+        },
+      });
+      return;
+    }
   }
 
   const row = db
     .prepare(
-      `SELECT u.id, u.email, u.full_name, u.password_hash, u.role, u.class_id, u.is_demo, u.created_at, c.name as class_name
+      `SELECT u.id, u.email, u.full_name, u.password_hash, u.role, u.class_id, u.is_demo, u.approval_status, u.created_at, c.name as class_name
        FROM users u LEFT JOIN classes c ON u.class_id = c.id
        WHERE u.email = ?`
     )
@@ -250,12 +365,21 @@ app.post('/api/auth/login', (req, res) => {
         class_id: string | null;
         class_name: string | null;
         is_demo: number;
+        approval_status: string | null;
         created_at: string;
       }
     | undefined;
 
   if (!row || !verifyPassword(password, row.password_hash)) {
     res.status(401).json({ error: 'Email hoặc mật khẩu không chính xác.' });
+    return;
+  }
+
+  if (row.approval_status && row.approval_status !== 'active') {
+    res.status(403).json({
+      error:
+        'Tài khoản Giáo viên này đang chờ Quản trị viên phê duyệt. Vui lòng liên hệ Quản trị viên để kích hoạt.',
+    });
     return;
   }
 
@@ -348,10 +472,93 @@ app.post('/api/auth/register', (req, res) => {
   }
 });
 
+app.post('/api/auth/register-teacher', (req, res) => {
+  const clientIp = req.ip || 'unknown';
+  const rl = checkRateLimit(`register-teacher:${clientIp}`, 10, 60_000);
+  if (!rl.allowed) {
+    res.status(429).json({
+      error: `Quá nhiều lượt đăng ký. Vui lòng đợi ${rl.retryAfterSec} giây.`,
+    });
+    return;
+  }
+
+  const email = String(req.body?.email ?? '').trim().toLowerCase();
+  const fullName = String(req.body?.fullName ?? '').trim();
+  const password = String(req.body?.password ?? '');
+  const inviteCode = String(req.body?.inviteCode ?? '').trim();
+
+  if (!email || !email.includes('@') || fullName.length < 2 || password.length < 6) {
+    res.status(400).json({
+      error: 'Thông tin không hợp lệ (email chuẩn, họ tên ≥ 2 kí tự, mật khẩu ≥ 6 kí tự).',
+    });
+    return;
+  }
+
+  const envInvite = process.env.TEACHER_INVITE_CODE?.trim() ?? '';
+  const dbInvite = getSetting('teacher_invite_code', '').trim();
+  const configuredInviteCode = envInvite || dbInvite;
+
+  let approvalStatus: 'active' | 'pending' = 'pending';
+  if (inviteCode) {
+    if (!configuredInviteCode) {
+      res.status(400).json({
+        error:
+          'Hệ thống chưa thiết lập Mã mời Giáo viên. Vui lòng để trống ô Mã mời để gửi yêu cầu chờ Quản trị viên duyệt.',
+      });
+      return;
+    }
+    if (!timingSafeEqualStrings(inviteCode, configuredInviteCode)) {
+      res.status(401).json({ error: 'Mã mời Giáo viên không chính xác.' });
+      return;
+    }
+    approvalStatus = 'active';
+  }
+
+  const userId = `USR-TCH-${Date.now()}`;
+  const now = new Date().toISOString();
+
+  try {
+    db.prepare(
+      'INSERT INTO users (id, email, full_name, password_hash, role, class_id, is_demo, approval_status, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)'
+    ).run(userId, email, fullName, hashPassword(password), 'teacher', null, approvalStatus, now);
+
+    if (approvalStatus === 'pending') {
+      res.status(201).json({
+        pendingApproval: true,
+        message:
+          'Đã gửi yêu cầu đăng ký tài khoản Giáo viên. Quản trị viên sẽ phê duyệt trong Không gian Quản trị → Tài khoản & Phân quyền để bạn đăng nhập.',
+      });
+      return;
+    }
+
+    const token = signAuthToken({
+      userId,
+      email,
+      fullName,
+      role: 'teacher',
+    });
+
+    res.status(201).json({
+      pendingApproval: false,
+      token,
+      user: {
+        id: userId,
+        email,
+        fullName,
+        role: 'teacher',
+        isDemo: false,
+        createdAt: now,
+      },
+    });
+  } catch {
+    res.status(409).json({ error: 'Email này đã được đăng ký trước đó.' });
+  }
+});
+
 app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
   const row = db
     .prepare(
-      `SELECT u.id, u.email, u.full_name, u.role, u.class_id, u.is_demo, u.created_at, c.name as class_name
+      `SELECT u.id, u.email, u.full_name, u.role, u.class_id, u.is_demo, u.approval_status, u.created_at, c.name as class_name
        FROM users u LEFT JOIN classes c ON u.class_id = c.id
        WHERE u.id = ?`
     )
@@ -364,12 +571,13 @@ app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
         class_id: string | null;
         class_name: string | null;
         is_demo: number;
+        approval_status: string | null;
         created_at: string;
       }
     | undefined;
 
-  if (!row) {
-    res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+  if (!row || (row.approval_status && row.approval_status !== 'active')) {
+    res.status(403).json({ error: 'Tài khoản chưa được kích hoạt hoặc không tồn tại.' });
     return;
   }
 
@@ -393,7 +601,8 @@ app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
 
 app.get('/api/curriculum', (_req, res) => {
   res.json({
-    topics: OFFICIAL_TOPICS,
+    topics: ALL_TOPICS,
+    topicsByGrade: CURRICULUM_BY_GRADE,
     metadata: PDF_METADATA,
     pdfUrl: PDF_DOCUMENT_URL,
   });
@@ -508,7 +717,7 @@ app.post('/api/student/progress/toggle', requireAuth, (req: AuthenticatedRequest
   const topicId = Number(req.body?.topicId ?? 0);
   const addSeconds = Math.max(0, Math.min(3600, Number(req.body?.studySeconds ?? 180)));
 
-  if (!lessonId || topicId < 1 || topicId > 6) {
+  if (!lessonId || !findTopicById(topicId)) {
     res.status(400).json({ error: 'Thông tin bài học không hợp lệ.' });
     return;
   }
@@ -540,7 +749,7 @@ app.post('/api/student/notes', requireAuth, (req: AuthenticatedRequest, res) => 
   const topicId = Number(req.body?.topicId ?? 0);
   const content = String(req.body?.content ?? '').trim();
 
-  if (!lessonId || topicId < 1 || topicId > 6 || !content) {
+  if (!lessonId || !findTopicById(topicId) || !content) {
     res.status(400).json({ error: 'Vui lòng nhập nội dung ghi chú.' });
     return;
   }
@@ -597,6 +806,13 @@ app.get('/api/questions', optionalAuth, (req: AuthenticatedRequest, res) => {
 });
 
 app.post('/api/exams/build', optionalAuth, (req: AuthenticatedRequest, res) => {
+  const rawGrade = req.body?.grade;
+  const grade: GradeLevel | 'all' =
+    rawGrade === 10 || rawGrade === 11 || rawGrade === 12 || rawGrade === 'all'
+      ? rawGrade
+      : rawGrade === '10' || rawGrade === '11' || rawGrade === '12'
+      ? (Number(rawGrade) as GradeLevel)
+      : 'all';
   const topicId = req.body?.topicId ? Number(req.body.topicId) : undefined;
   const level = (req.body?.level as CognitiveLevel | 'all') || 'all';
   const questionCount = Math.max(1, Math.min(40, Number(req.body?.questionCount ?? 10)));
@@ -637,6 +853,7 @@ app.post('/api/exams/build', optionalAuth, (req: AuthenticatedRequest, res) => {
 
   const questions = buildExamQuestions(bank, {
     mode: topicId ? 'topic' : 'random',
+    grade,
     topicId,
     level,
     questionCount,
@@ -645,10 +862,15 @@ app.post('/api/exams/build', optionalAuth, (req: AuthenticatedRequest, res) => {
     shuffleOptions,
   });
 
+  const topicObj = topicId ? findTopicById(topicId) : undefined;
+  const examTitle = topicObj
+    ? `Kiểm tra ${topicObj.code} (Lớp ${topicObj.grade ?? getTopicGrade(topicObj.id)}): ${topicObj.shortTitle}`
+    : grade !== 'all'
+    ? `Kiểm tra tổng hợp Giáo dục địa phương lớp ${grade}`
+    : 'Kiểm tra tổng hợp Giáo dục địa phương THPT Đà Nẵng';
+
   res.json({
-    examTitle: topicId
-      ? `Kiểm tra Chủ đề ${topicId}`
-      : 'Kiểm tra tổng hợp Giáo dục địa phương lớp 11',
+    examTitle,
     durationMinutes,
     questions,
   });
@@ -659,7 +881,7 @@ app.post('/api/exams/submit', optionalAuth, (req: AuthenticatedRequest, res) => 
     ? (req.body.questionIds as string[])
     : [];
   const answers = (req.body?.answers ?? {}) as Record<string, string>;
-  const title = String(req.body?.title ?? 'Bài kiểm tra GDĐP Đà Nẵng lớp 11');
+  const title = String(req.body?.title ?? 'Bài kiểm tra GDĐP Đà Nẵng THPT');
   const mode = String(req.body?.mode ?? 'topic');
   const topicId = req.body?.topicId ? Number(req.body.topicId) : undefined;
   const durationSeconds = Math.max(0, Number(req.body?.durationSeconds ?? 0));
@@ -760,6 +982,13 @@ app.post('/api/ai/chat', optionalAuth, async (req: AuthenticatedRequest, res) =>
 
   const question = String(req.body?.question ?? '').trim();
   const topicId = req.body?.topicId ? Number(req.body.topicId) : undefined;
+  const rawGrade = req.body?.grade;
+  const grade: GradeLevel | 'all' | undefined =
+    rawGrade === 10 || rawGrade === 11 || rawGrade === 12 || rawGrade === 'all'
+      ? rawGrade
+      : rawGrade === '10' || rawGrade === '11' || rawGrade === '12'
+      ? (Number(rawGrade) as GradeLevel)
+      : undefined;
   const history = Array.isArray(req.body?.history) ? req.body.history : [];
 
   if (!question || question.length > 2000) {
@@ -772,6 +1001,7 @@ app.post('/api/ai/chat', optionalAuth, async (req: AuthenticatedRequest, res) =>
       userId: req.user?.userId,
       question,
       topicId,
+      grade,
       history,
     });
 
@@ -947,8 +1177,8 @@ app.post(
     const durationMinutes = Math.max(15, Math.min(180, Number(req.body?.durationMinutes ?? 45)));
     const focusNotes = String(req.body?.focusNotes ?? '').trim();
 
-    if (!lessonTitle || topicId < 1 || topicId > 6) {
-      res.status(400).json({ error: 'Vui lòng chọn chủ đề hợp lệ (1–6) và nhập tên bài dạy.' });
+    if (!lessonTitle || !findTopicById(topicId)) {
+      res.status(400).json({ error: 'Vui lòng chọn chủ đề hợp lệ (Lớp 10, 11 hoặc 12) và nhập tên bài dạy.' });
       return;
     }
 
@@ -978,8 +1208,8 @@ app.post(
     const slideCount = Math.max(4, Math.min(15, Number(req.body?.slideCount ?? 7)));
     const style = String(req.body?.style ?? 'Sư phạm hiện đại – Blue Sky').trim();
 
-    if (!title || topicId < 1 || topicId > 6) {
-      res.status(400).json({ error: 'Vui lòng chọn chủ đề (1–6) và nhập tiêu đề bài trình chiếu.' });
+    if (!title || !findTopicById(topicId)) {
+      res.status(400).json({ error: 'Vui lòng chọn chủ đề hợp lệ (Lớp 10, 11 hoặc 12) và nhập tiêu đề bài trình chiếu.' });
       return;
     }
 
@@ -1009,10 +1239,12 @@ app.post(
     const level = (req.body?.level as CognitiveLevel) || 'thong_hieu';
     const count = Math.max(1, Math.min(8, Number(req.body?.count ?? 3)));
 
-    if (topicId < 1 || topicId > 6) {
+    if (!findTopicById(topicId)) {
       res.status(400).json({ error: 'Chủ đề không hợp lệ.' });
       return;
     }
+
+    const grade = getTopicGrade(topicId);
 
     try {
       const items = await generateQuestionsAi({
@@ -1025,8 +1257,8 @@ app.post(
 
       const now = new Date().toISOString();
       const insQ = db.prepare(`
-        INSERT INTO questions (id, topic_id, lesson_id, type, level, prompt, correct_answer, explanation, doc_page, pdf_page, status, is_ai_generated, created_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?)
+        INSERT INTO questions (id, topic_id, lesson_id, grade, type, level, prompt, correct_answer, explanation, doc_page, pdf_page, status, is_ai_generated, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?)
       `);
       const insOpt = db.prepare(
         'INSERT INTO question_options (question_id, option_text, sort_order) VALUES (?, ?, ?)'
@@ -1036,17 +1268,19 @@ app.post(
       for (const item of items) {
         const qId = `Q-AI-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const docPage = Math.max(1, Number(item.docPage ?? 1));
+        const pdfPage = grade === 11 ? docPage + 4 : docPage;
         insQ.run(
           qId,
           topicId,
           null,
+          grade,
           type,
           level,
           item.prompt,
           item.correctAnswer,
           item.explanation,
           docPage,
-          docPage + 4,
+          pdfPage,
           req.user!.userId,
           now
         );
@@ -1055,6 +1289,7 @@ app.post(
         created.push({
           id: qId,
           topicId,
+          grade,
           type,
           level,
           prompt: item.prompt,
@@ -1062,7 +1297,7 @@ app.post(
           correctAnswer: item.correctAnswer,
           explanation: item.explanation,
           docPage,
-          pdfPage: docPage + 4,
+          pdfPage,
           status: 'pending',
           isAiGenerated: true,
           createdBy: req.user!.userId,
@@ -1142,7 +1377,14 @@ app.post(
   (req: AuthenticatedRequest, res) => {
     const title = String(req.body?.title ?? '').trim();
     const topicId = req.body?.topicId ? Number(req.body.topicId) : null;
-    const classId = String(req.body?.classId ?? 'CLS-11A1');
+    const classId = String(req.body?.classId || 'CLS-11A1');
+    const rawGrade = req.body?.grade;
+    const grade: GradeLevel | 'all' | undefined =
+      rawGrade === 10 || rawGrade === 11 || rawGrade === 12
+        ? rawGrade
+        : topicId
+        ? getTopicGrade(topicId)
+        : undefined;
     const durationMinutes = Math.max(5, Math.min(90, Number(req.body?.durationMinutes ?? 15)));
     const questionCount = Math.max(3, Math.min(30, Number(req.body?.questionCount ?? 10)));
 
@@ -1154,6 +1396,7 @@ app.post(
     const bank = loadQuestionsFromDb(false);
     const chosen = buildExamQuestions(bank, {
       mode: 'assigned',
+      grade,
       topicId: topicId ?? undefined,
       questionCount,
       durationMinutes,
@@ -1279,7 +1522,7 @@ app.get(
   (_req, res) => {
     const users = db
       .prepare(
-        `SELECT u.id, u.email, u.full_name as fullName, u.role, u.class_id as classId, c.name as className, u.is_demo as isDemo, u.created_at as createdAt
+        `SELECT u.id, u.email, u.full_name as fullName, u.role, u.class_id as classId, c.name as className, u.is_demo as isDemo, u.approval_status as approvalStatus, u.created_at as createdAt
          FROM users u LEFT JOIN classes c ON u.class_id = c.id ORDER BY u.created_at DESC`
       )
       .all();
@@ -1314,6 +1557,8 @@ app.get(
         aiRateLimitPerMin: getSetting('ai_rate_limit_per_min', '20'),
         footerContact: getSetting('footer_contact'),
         dataPolicy: getSetting('data_policy'),
+        teacherInviteCode: getSetting('teacher_invite_code', ''),
+        envTeacherCodeConfigured: Boolean(process.env.TEACHER_INVITE_CODE?.trim()),
       },
     });
   }
@@ -1348,6 +1593,22 @@ app.post(
   }
 );
 
+app.post(
+  '/api/admin/users/:id/approve',
+  requireAuth,
+  requireRole(['admin']),
+  (req, res) => {
+    const info = db
+      .prepare("UPDATE users SET approval_status = 'active' WHERE id = ?")
+      .run(req.params.id);
+    if (info.changes === 0) {
+      res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+      return;
+    }
+    res.json({ approved: true });
+  }
+);
+
 app.delete(
   '/api/admin/users/:id',
   requireAuth,
@@ -1363,6 +1624,44 @@ app.delete(
 );
 
 app.post(
+  '/api/admin/change-password',
+  requireAuth,
+  requireRole(['admin']),
+  (req: AuthenticatedRequest, res) => {
+    const currentPassword = String(req.body?.currentPassword ?? '');
+    const newPassword = String(req.body?.newPassword ?? '');
+    if (!currentPassword || newPassword.length < 8) {
+      res.status(400).json({
+        error: 'Vui lòng nhập mật khẩu hiện tại và mật khẩu mới (tối thiểu 8 kí tự).',
+      });
+      return;
+    }
+
+    const row = db
+      .prepare('SELECT id, password_hash FROM users WHERE id = ?')
+      .get(req.user!.userId) as { id: string; password_hash: string } | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Không tìm thấy tài khoản quản trị.' });
+      return;
+    }
+
+    const envAdminPass = process.env.ADMIN_PASSCODE?.trim() ?? '';
+    const matchesCurrent = verifyPassword(currentPassword, row.password_hash);
+    const matchesEnv = envAdminPass.length > 0 && timingSafeEqualStrings(currentPassword, envAdminPass);
+    if (!matchesCurrent && !matchesEnv) {
+      res.status(401).json({ error: 'Mật khẩu hiện tại không chính xác.' });
+      return;
+    }
+
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+      hashPassword(newPassword),
+      row.id
+    );
+    res.json({ updated: true });
+  }
+);
+
+app.post(
   '/api/admin/classes',
   requireAuth,
   requireRole(['admin']),
@@ -1370,6 +1669,8 @@ app.post(
     const code = String(req.body?.code ?? '').trim().toUpperCase();
     const name = String(req.body?.name ?? '').trim();
     const schoolName = String(req.body?.schoolName ?? 'THPT TP Đà Nẵng').trim();
+    const rawGrade = Number(req.body?.grade ?? 11);
+    const grade: GradeLevel = rawGrade === 10 || rawGrade === 12 ? rawGrade : 11;
 
     if (!code || !name) {
       res.status(400).json({ error: 'Vui lòng nhập mã lớp và tên lớp.' });
@@ -1379,9 +1680,9 @@ app.post(
     const now = new Date().toISOString();
     try {
       db.prepare(
-        'INSERT INTO classes (id, code, name, school_name, teacher_id, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(id, code, name, schoolName, null, now);
-      res.status(201).json({ id, code, name, schoolName, createdAt: now });
+        'INSERT INTO classes (id, code, name, school_name, grade, teacher_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).run(id, code, name, schoolName, grade, null, now);
+      res.status(201).json({ id, code, name, schoolName, grade, createdAt: now });
     } catch {
       res.status(409).json({ error: 'Mã lớp đã tồn tại.' });
     }
@@ -1393,11 +1694,14 @@ app.put(
   requireAuth,
   requireRole(['admin']),
   (req, res) => {
-    const { aiModel, aiRateLimitPerMin, footerContact, dataPolicy } = req.body ?? {};
+    const { aiModel, aiRateLimitPerMin, footerContact, dataPolicy, teacherInviteCode } = req.body ?? {};
     if (aiModel) setSetting('ai_model', String(aiModel));
     if (aiRateLimitPerMin) setSetting('ai_rate_limit_per_min', String(aiRateLimitPerMin));
     if (footerContact !== undefined) setSetting('footer_contact', String(footerContact));
     if (dataPolicy !== undefined) setSetting('data_policy', String(dataPolicy));
+    if (teacherInviteCode !== undefined) {
+      setSetting('teacher_invite_code', String(teacherInviteCode).trim());
+    }
     res.json({ updated: true });
   }
 );

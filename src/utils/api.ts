@@ -3,6 +3,7 @@ import type {
   CognitiveLevel,
   DigitalMaterial,
   ExamAttemptResult,
+  GradeLevel,
   Landmark,
   Question,
   QuestionType,
@@ -61,12 +62,14 @@ export async function apiRequest<T>(
 
 export interface CurriculumResponse {
   topics: Topic[];
+  topicsByGrade?: Record<GradeLevel, Topic[]>;
   metadata: {
     title: string;
     issuer: string;
     year: string;
     totalPdfPages: number;
     totalTopics: number;
+    grade11Topics?: number;
   };
   pdfUrl: string;
 }
@@ -103,6 +106,7 @@ export interface StudentDashboardResponse {
 
 export interface AiCitation {
   topicId: number;
+  grade?: GradeLevel;
   topicTitle: string;
   lessonTitle: string;
   docPage: number;
@@ -136,7 +140,7 @@ export interface ClassroomSession {
 }
 
 export interface TeacherOverviewResponse {
-  classes: Array<{ id: string; code: string; name: string; school_name: string }>;
+  classes: Array<{ id: string; code: string; name: string; school_name: string; grade?: GradeLevel }>;
   students: Array<{
     id: string;
     email: string;
@@ -187,6 +191,7 @@ export interface AdminOverviewResponse {
     classId: string | null;
     className: string | null;
     isDemo: number;
+    approvalStatus?: 'active' | 'pending';
     createdAt: string;
   }>;
   classes: Array<{
@@ -194,6 +199,7 @@ export interface AdminOverviewResponse {
     code: string;
     name: string;
     school_name: string;
+    grade?: GradeLevel;
     created_at: string;
   }>;
   aiLogs: Array<{
@@ -202,7 +208,7 @@ export interface AdminOverviewResponse {
     model: string;
     status: string;
     latency_ms: number;
-    error_message: string | null;
+    error_message?: string | null;
     created_at: string;
   }>;
   aiStats: {
@@ -217,12 +223,21 @@ export interface AdminOverviewResponse {
     aiRateLimitPerMin: string;
     footerContact: string;
     dataPolicy: string;
+    teacherInviteCode?: string;
+    envTeacherCodeConfigured?: boolean;
   };
 }
 
 export interface AuthResult {
   token: string;
   user: User;
+}
+
+export interface TeacherRegisterResult {
+  pendingApproval: boolean;
+  message?: string;
+  token?: string;
+  user?: User;
 }
 
 export type AppView =
@@ -235,13 +250,29 @@ export type AppView =
   | 'teacher'
   | 'admin';
 
+export const GRADE_LABELS: Record<GradeLevel, string> = {
+  10: 'Lớp 10',
+  11: 'Lớp 11',
+  12: 'Lớp 12',
+};
+
 export const TOPIC_LABELS_SHORT: Record<number, string> = {
-  1: 'Chủ đề 1: Truyền thống yêu nước & cách mạng',
-  2: 'Chủ đề 2: Truyền thống hiếu học đất Quảng',
-  3: 'Chủ đề 3: Văn học viết đầu TK XX – 1945',
-  4: 'Chủ đề 4: Nghệ thuật Tuồng đất Quảng',
-  5: 'Chủ đề 5: Chính sách an sinh xã hội Đà Nẵng',
-  6: 'Chủ đề 6: Định hướng phát triển KT – XH',
+  101: 'Chủ đề 1 (Lớp 10): Vị trí địa lí & phát triển KT',
+  102: 'Chủ đề 2 (Lớp 10): Tín ngưỡng & tôn giáo Đà Nẵng',
+  103: 'Chủ đề 3 (Lớp 10): Giá trị văn hoá truyền thống',
+  104: 'Chủ đề 4 (Lớp 10): Ngành nghề phổ biến ở Đà Nẵng',
+  105: 'Chủ đề 5 (Lớp 10): Đa dạng sinh học Đà Nẵng',
+  1: 'Chủ đề 1 (Lớp 11): Truyền thống yêu nước & cách mạng',
+  2: 'Chủ đề 2 (Lớp 11): Truyền thống hiếu học đất Quảng',
+  3: 'Chủ đề 3 (Lớp 11): Văn học viết đầu TK XX – 1945',
+  4: 'Chủ đề 4 (Lớp 11): Nghệ thuật Tuồng đất Quảng',
+  5: 'Chủ đề 5 (Lớp 11): Chính sách an sinh xã hội Đà Nẵng',
+  6: 'Chủ đề 6 (Lớp 11): Định hướng phát triển KT – XH',
+  121: 'Chủ đề 1 (Lớp 12): Danh nhân lịch sử Đất Quảng',
+  122: 'Chủ đề 2 (Lớp 12): Văn học viết từ 1945 đến nay',
+  123: 'Chủ đề 3 (Lớp 12): Văn nghệ sĩ tiêu biểu Đất Quảng',
+  124: 'Chủ đề 4 (Lớp 12): Đô thị hoá ở Đà Nẵng',
+  125: 'Chủ đề 5 (Lớp 12): Lao động, việc làm & hướng nghiệp',
 };
 
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {

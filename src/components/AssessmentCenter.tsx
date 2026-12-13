@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -9,9 +9,11 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
+import { getTopicGrade } from '../data/curriculum';
 import type {
   CognitiveLevel,
   ExamAttemptResult,
+  GradeLevel,
   Question,
   QuestionType,
   Topic,
@@ -20,7 +22,9 @@ import type {
 import {
   apiRequest,
   COGNITIVE_LEVEL_LABELS,
+  GRADE_LABELS,
   QUESTION_TYPE_LABELS,
+  TOPIC_LABELS_SHORT,
   type StudentDashboardResponse,
 } from '../utils/api';
 
@@ -44,12 +48,14 @@ export function AssessmentCenter({
   const [tab, setTab] = useState<'exam' | 'bank'>('exam');
 
   // Question Bank filters
+  const [bankGrade, setBankGrade] = useState<GradeLevel | 'all'>('all');
   const [bankTopic, setBankTopic] = useState<number | 'all'>('all');
   const [bankType, setBankType] = useState<QuestionType | 'all'>('all');
   const [bankLevel, setBankLevel] = useState<CognitiveLevel | 'all'>('all');
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   // Exam builder config
+  const [examGrade, setExamGrade] = useState<GradeLevel | 'all'>('all');
   const [examTopic, setExamTopic] = useState<number | 'all'>('all');
   const [examLevel, setExamLevel] = useState<CognitiveLevel | 'all'>('all');
   const [questionCount, setQuestionCount] = useState(8);
@@ -73,71 +79,37 @@ export function AssessmentCenter({
   const [onlyWrong, setOnlyWrong] = useState(false);
   const [aiFeedbackByQ, setAiFeedbackByQ] = useState<Record<string, string>>({});
   const [aiLoadingQ, setAiLoadingQ] = useState<string | null>(null);
+  const autoSubmittedRef = useRef(false);
+
+  const visibleBankTopics = useMemo(
+    () =>
+      bankGrade === 'all'
+        ? topics
+        : topics.filter((t) => (t.grade ?? getTopicGrade(t.id)) === bankGrade),
+    [topics, bankGrade]
+  );
+
+  const visibleExamTopics = useMemo(
+    () =>
+      examGrade === 'all'
+        ? topics
+        : topics.filter((t) => (t.grade ?? getTopicGrade(t.id)) === examGrade),
+    [topics, examGrade]
+  );
 
   const filteredBank = useMemo(() => {
     return questions.filter((q) => {
       if (q.status !== 'approved') return false;
+      const qGrade = q.grade ?? getTopicGrade(q.topicId);
+      if (bankGrade !== 'all' && qGrade !== bankGrade) return false;
       if (bankTopic !== 'all' && q.topicId !== bankTopic) return false;
       if (bankType !== 'all' && q.type !== bankType) return false;
       if (bankLevel !== 'all' && q.level !== bankLevel) return false;
       return true;
     });
-  }, [questions, bankTopic, bankType, bankLevel]);
+  }, [questions, bankGrade, bankTopic, bankType, bankLevel]);
 
-  useEffect(() => {
-    if (activeQuestions.length === 0 || result) return;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [activeQuestions.length, result]);
-
-  const startExam = async (assignedExamId?: string) => {
-    setExamError(null);
-    setLoadingExam(true);
-    setResult(null);
-    setAiFeedbackByQ({});
-    try {
-      const data = await apiRequest<{
-        examTitle: string;
-        durationMinutes: number;
-        questions: Question[];
-      }>('/api/exams/build', {
-        method: 'POST',
-        body: JSON.stringify(
-          assignedExamId
-            ? { assignedExamId }
-            : {
-                topicId: examTopic === 'all' ? undefined : examTopic,
-                level: examLevel,
-                questionCount,
-                durationMinutes,
-                shuffleQuestions,
-                shuffleOptions,
-              }
-        ),
-      });
-
-      if (data.questions.length === 0) {
-        setExamError('Không tìm thấy câu hỏi phù hợp bộ lọc đã chọn. Hãy mở rộng phạm vi.');
-        return;
-      }
-
-      setActiveTitle(data.examTitle);
-      setActiveQuestions(data.questions);
-      setCurrentIdx(0);
-      setAnswers({});
-      setFlagged({});
-      setSecondsLeft(data.durationMinutes * 60);
-      setStartTimeMs(Date.now());
-    } catch (err) {
-      setExamError(err instanceof Error ? err.message : 'Không thể tạo đề kiểm tra.');
-    } finally {
-      setLoadingExam(false);
-    }
-  };
-
-  const handleSubmitExam = async () => {
+  const handleSubmitExam = useCallback(async () => {
     if (activeQuestions.length === 0) return;
     setLoadingExam(true);
     setExamError(null);
@@ -163,6 +135,75 @@ export function AssessmentCenter({
       }
     } catch (err) {
       setExamError(err instanceof Error ? err.message : 'Nộp bài thất bại.');
+    } finally {
+      setLoadingExam(false);
+    }
+  }, [activeQuestions, startTimeMs, answers, activeTitle, examTopic, onRefreshDashboard]);
+
+  useEffect(() => {
+    if (activeQuestions.length === 0 || result) return;
+    const timer = window.setInterval(() => {
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeQuestions.length, result]);
+
+  useEffect(() => {
+    if (
+      activeQuestions.length > 0 &&
+      !result &&
+      startTimeMs > 0 &&
+      secondsLeft === 0 &&
+      !autoSubmittedRef.current &&
+      !loadingExam
+    ) {
+      autoSubmittedRef.current = true;
+      void handleSubmitExam();
+    }
+  }, [activeQuestions.length, result, startTimeMs, secondsLeft, loadingExam, handleSubmitExam]);
+
+  const startExam = async (assignedExamId?: string) => {
+    setExamError(null);
+    setLoadingExam(true);
+    setResult(null);
+    setAiFeedbackByQ({});
+    autoSubmittedRef.current = false;
+    try {
+      const data = await apiRequest<{
+        examTitle: string;
+        durationMinutes: number;
+        questions: Question[];
+      }>('/api/exams/build', {
+        method: 'POST',
+        body: JSON.stringify(
+          assignedExamId
+            ? { assignedExamId }
+            : {
+                grade: examGrade,
+                topicId: examTopic === 'all' ? undefined : examTopic,
+                level: examLevel,
+                questionCount,
+                durationMinutes,
+                shuffleQuestions,
+                shuffleOptions,
+              }
+        ),
+      });
+
+      if (data.questions.length === 0) {
+        setExamError('Không tìm thấy câu hỏi phù hợp bộ lọc đã chọn. Hãy mở rộng phạm vi.');
+        return;
+      }
+
+      setActiveTitle(data.examTitle);
+      setActiveQuestions(data.questions);
+      setCurrentIdx(0);
+      setAnswers({});
+      setFlagged({});
+      setSecondsLeft(data.durationMinutes * 60);
+      setStartTimeMs(Date.now());
+    } catch (err) {
+      setExamError(err instanceof Error ? err.message : 'Không thể tạo đề kiểm tra.');
     } finally {
       setLoadingExam(false);
     }
@@ -213,22 +254,22 @@ export function AssessmentCenter({
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
       {/* Header Bar */}
-      <div className="glass-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="edu-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
             Ngân hàng câu hỏi & Kiểm tra trực tuyến
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            {questions.filter((q) => q.status === 'approved').length} câu hỏi chuẩn hoá theo 6 chủ đề và 4 mức độ nhận thức.
+            {questions.filter((q) => q.status === 'approved').length} câu hỏi chuẩn hoá theo {topics.length} chủ đề (Lớp 10 · 11 · 12) và 4 mức độ nhận thức.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-sky-50 p-1 rounded-xl border border-sky-100 self-start sm:self-auto">
+        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setTab('exam')}
             className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-              tab === 'exam' ? 'bg-white text-sky-900 shadow-sm' : 'text-slate-600'
+              tab === 'exam' ? 'bg-white text-[#0f2847] shadow-sm' : 'text-slate-600'
             }`}
           >
             Kiểm tra trực tuyến
@@ -237,7 +278,7 @@ export function AssessmentCenter({
             type="button"
             onClick={() => setTab('bank')}
             className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-              tab === 'bank' ? 'bg-white text-sky-900 shadow-sm' : 'text-slate-600'
+              tab === 'bank' ? 'bg-white text-[#0f2847] shadow-sm' : 'text-slate-600'
             }`}
           >
             Ngân hàng câu hỏi
@@ -247,7 +288,27 @@ export function AssessmentCenter({
 
       {tab === 'bank' && (
         <div className="space-y-5">
-          <div className="rounded-2xl border border-sky-100 bg-white/95 p-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="bank-grade" className="block text-xs font-semibold text-slate-700 mb-1">
+                Khối lớp
+              </label>
+              <select
+                id="bank-grade"
+                value={bankGrade}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setBankGrade(val === 'all' ? 'all' : (Number(val) as GradeLevel));
+                  setBankTopic('all');
+                }}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="all">Tất cả 3 khối (10 · 11 · 12)</option>
+                <option value="10">Lớp 10</option>
+                <option value="11">Lớp 11</option>
+                <option value="12">Lớp 12</option>
+              </select>
+            </div>
             <div>
               <label htmlFor="bank-topic" className="block text-xs font-semibold text-slate-700 mb-1">
                 Lọc theo chủ đề
@@ -260,10 +321,10 @@ export function AssessmentCenter({
                 }
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                <option value="all">Tất cả 6 chủ đề</option>
-                {topics.map((t) => (
+                <option value="all">Tất cả {visibleBankTopics.length} chủ đề</option>
+                {visibleBankTopics.map((t) => (
                   <option key={t.id} value={t.id}>
-                    Chủ đề {t.id}: {t.shortTitle}
+                    {TOPIC_LABELS_SHORT[t.id] || `Chủ đề ${t.id}: ${t.shortTitle}`}
                   </option>
                 ))}
               </select>
@@ -312,18 +373,21 @@ export function AssessmentCenter({
             </p>
             {filteredBank.map((q, idx) => {
               const show = Boolean(revealedIds[q.id]);
+              const qGrade = q.grade ?? getTopicGrade(q.topicId);
               return (
                 <div
                   key={q.id}
-                  className="rounded-2xl border border-sky-100 bg-white/95 p-5 space-y-3"
+                  className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                    <span className="font-semibold text-sky-800">
-                      Câu {idx + 1} · Chủ đề {q.topicId} · {QUESTION_TYPE_LABELS[q.type]} ·{' '}
+                    <span className="font-semibold text-[#1d4ed8]">
+                      Câu {idx + 1} · {GRADE_LABELS[qGrade]} · {TOPIC_LABELS_SHORT[q.topicId] || `Chủ đề ${q.topicId}`} · {QUESTION_TYPE_LABELS[q.type]} ·{' '}
                       {COGNITIVE_LEVEL_LABELS[q.level]}
                     </span>
                     <span className="tabular-nums">
-                      Trang {q.docPage} (PDF {q.pdfPage})
+                      {qGrade === 11
+                        ? `Trang ${q.docPage} (PDF ${q.pdfPage})`
+                        : `Lớp ${qGrade} · Trang ${q.docPage}`}
                     </span>
                   </div>
                   <p className="font-display text-base font-bold text-slate-900">
@@ -347,7 +411,7 @@ export function AssessmentCenter({
                       onClick={() =>
                         setRevealedIds((prev) => ({ ...prev, [q.id]: !prev[q.id] }))
                       }
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:text-sky-900 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1d4ed8] hover:text-[#0f2847] cursor-pointer"
                     >
                       <Eye className="h-3.5 w-3.5" />
                       <span>{show ? 'Ẩn đáp án & giải thích' : 'Xem đáp án & giải thích'}</span>
@@ -373,7 +437,7 @@ export function AssessmentCenter({
           {/* Mode 1: Exam Builder */}
           {activeQuestions.length === 0 && !result && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <div className="lg:col-span-7 rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-5">
+              <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
                 <h2 className="font-display text-lg font-bold text-slate-900">
                   Thiết lập bài kiểm tra mới
                 </h2>
@@ -383,6 +447,26 @@ export function AssessmentCenter({
                   </div>
                 )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="ex-grade" className="block text-xs font-semibold text-slate-700 mb-1">
+                      Khối lớp
+                    </label>
+                    <select
+                      id="ex-grade"
+                      value={examGrade}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setExamGrade(val === 'all' ? 'all' : (Number(val) as GradeLevel));
+                        setExamTopic('all');
+                      }}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    >
+                      <option value="all">Tất cả 3 khối (10 · 11 · 12)</option>
+                      <option value="10">Lớp 10</option>
+                      <option value="11">Lớp 11</option>
+                      <option value="12">Lớp 12</option>
+                    </select>
+                  </div>
                   <div>
                     <label htmlFor="ex-topic" className="block text-xs font-semibold text-slate-700 mb-1">
                       Phạm vi chủ đề
@@ -395,15 +479,17 @@ export function AssessmentCenter({
                       }
                       className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                     >
-                      <option value="all">Tổng hợp 6 chủ đề</option>
-                      {topics.map((t) => (
+                      <option value="all">
+                        Tổng hợp {visibleExamTopics.length} chủ đề ({examGrade === 'all' ? 'L10–12' : GRADE_LABELS[examGrade]})
+                      </option>
+                      {visibleExamTopics.map((t) => (
                         <option key={t.id} value={t.id}>
-                          Chủ đề {t.id}: {t.shortTitle}
+                          {TOPIC_LABELS_SHORT[t.id] || `Chủ đề ${t.id}: ${t.shortTitle}`}
                         </option>
                       ))}
                     </select>
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="ex-level" className="block text-xs font-semibold text-slate-700 mb-1">
                       Mức độ nhận thức
                     </label>
@@ -434,7 +520,7 @@ export function AssessmentCenter({
                       max={20}
                       value={questionCount}
                       onChange={(e) => setQuestionCount(Number(e.target.value))}
-                      className="w-full accent-sky-700"
+                      className="w-full accent-[#1d4ed8]"
                     />
                   </div>
                   <div>
@@ -449,7 +535,7 @@ export function AssessmentCenter({
                       step={5}
                       value={durationMinutes}
                       onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                      className="w-full accent-sky-700"
+                      className="w-full accent-[#1d4ed8]"
                     />
                   </div>
                 </div>
@@ -460,7 +546,7 @@ export function AssessmentCenter({
                       type="checkbox"
                       checked={shuffleQuestions}
                       onChange={(e) => setShuffleQuestions(e.target.checked)}
-                      className="accent-sky-700"
+                      className="accent-[#1d4ed8]"
                     />
                     <span>Trộn thứ tự câu hỏi</span>
                   </label>
@@ -469,7 +555,7 @@ export function AssessmentCenter({
                       type="checkbox"
                       checked={shuffleOptions}
                       onChange={(e) => setShuffleOptions(e.target.checked)}
-                      className="accent-sky-700"
+                      className="accent-[#1d4ed8]"
                     />
                     <span>Trộn đáp án trắc nghiệm</span>
                   </label>
@@ -479,14 +565,14 @@ export function AssessmentCenter({
                   type="button"
                   disabled={loadingExam}
                   onClick={() => startExam()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-6 py-3 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#1d4ed8] px-6 py-3 text-sm font-semibold text-white hover:bg-[#1e40af] disabled:opacity-60 cursor-pointer"
                 >
                   <Play className="h-4 w-4" />
                   <span>{loadingExam ? 'Đang khởi tạo đề...' : 'Bắt đầu làm bài'}</span>
                 </button>
               </div>
 
-              <div className="lg:col-span-5 rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-4">
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
                 <h2 className="font-display text-lg font-bold text-slate-900">
                   Bài kiểm tra do Giáo viên giao
                 </h2>
@@ -503,7 +589,7 @@ export function AssessmentCenter({
                     {dashboard!.assignedExams.map((ex) => (
                       <div
                         key={ex.id}
-                        className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 flex items-center justify-between gap-3"
+                        className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex items-center justify-between gap-3"
                       >
                         <div>
                           <p className="text-sm font-bold text-slate-900">{ex.title}</p>
@@ -514,7 +600,7 @@ export function AssessmentCenter({
                         <button
                           type="button"
                           onClick={() => startExam(ex.id)}
-                          className="rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                          className="rounded-lg bg-[#1d4ed8] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
                         >
                           Làm ngay
                         </button>
@@ -529,19 +615,19 @@ export function AssessmentCenter({
           {/* Mode 2: Active Exam */}
           {activeQuestions.length > 0 && !result && currentQ && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <div className="lg:col-span-8 rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-6">
+              <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-6 space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div>
                     <h2 className="font-display text-base sm:text-lg font-bold text-slate-900">
                       {activeTitle}
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Câu {currentIdx + 1}/{activeQuestions.length} · Chủ đề {currentQ.topicId} ·{' '}
+                      Câu {currentIdx + 1}/{activeQuestions.length} · {TOPIC_LABELS_SHORT[currentQ.topicId] || `Chủ đề ${currentQ.topicId}`} ·{' '}
                       {QUESTION_TYPE_LABELS[currentQ.type]}
                     </p>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 font-mono-data text-sm font-bold text-sky-900 tabular-nums">
-                    <Clock className="h-4 w-4 text-sky-700" />
+                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 font-mono-data text-sm font-bold text-[#0f2847] tabular-nums">
+                    <Clock className="h-4 w-4 text-[#1d4ed8]" />
                     <span>{formatTimer(secondsLeft)}</span>
                   </div>
                 </div>
@@ -563,8 +649,8 @@ export function AssessmentCenter({
                           }
                           className={`w-full rounded-xl border p-4 text-left text-sm transition-colors cursor-pointer ${
                             picked
-                              ? 'border-sky-600 bg-sky-50 font-semibold text-sky-900'
-                              : 'border-slate-200 bg-white hover:border-sky-300'
+                              ? 'border-[#0f2847] bg-slate-100 font-semibold text-[#0f2847]'
+                              : 'border-slate-200 bg-white hover:border-[#1d4ed8]'
                           }`}
                         >
                           {String.fromCharCode(65 + idx)}. {opt}
@@ -585,8 +671,8 @@ export function AssessmentCenter({
                         }
                         className={`rounded-xl border p-4 text-center text-sm font-bold cursor-pointer ${
                           answers[currentQ.id] === opt
-                            ? 'border-sky-600 bg-sky-50 text-sky-900'
-                            : 'border-slate-200 bg-white hover:border-sky-300'
+                            ? 'border-[#0f2847] bg-slate-100 text-[#0f2847]'
+                            : 'border-slate-200 bg-white hover:border-[#1d4ed8]'
                         }`}
                       >
                         {opt}
@@ -637,7 +723,7 @@ export function AssessmentCenter({
                     }
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer ${
                       flagged[currentQ.id]
-                        ? 'border-amber-400 bg-amber-50 text-amber-900'
+                        ? 'border-amber-400 bg-[#fefce8] text-amber-900'
                         : 'border-slate-200 text-slate-700 hover:bg-slate-50'
                     }`}
                   >
@@ -658,7 +744,7 @@ export function AssessmentCenter({
                       <button
                         type="button"
                         onClick={() => setCurrentIdx((i) => i + 1)}
-                        className="rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                        className="rounded-lg bg-[#1d4ed8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
                       >
                         Tiếp theo →
                       </button>
@@ -677,7 +763,7 @@ export function AssessmentCenter({
               </div>
 
               {/* Navigator Sidebar */}
-              <div className="lg:col-span-4 rounded-2xl border border-sky-100 bg-white/95 p-5 space-y-4 h-fit">
+              <div className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 space-y-4 h-fit">
                 <h3 className="font-display text-sm font-bold text-slate-900">
                   Bảng điều hướng câu hỏi
                 </h3>
@@ -693,9 +779,9 @@ export function AssessmentCenter({
                         onClick={() => setCurrentIdx(i)}
                         className={`relative rounded-lg py-2 font-mono-data text-xs font-bold tabular-nums cursor-pointer ${
                           isCurrent
-                            ? 'bg-sky-700 text-white'
+                            ? 'bg-[#0f2847] text-white'
                             : hasAns
-                            ? 'bg-sky-100 text-sky-900'
+                            ? 'bg-blue-50 text-[#0f2847]'
                             : 'bg-slate-100 text-slate-600'
                         }`}
                       >
@@ -715,7 +801,7 @@ export function AssessmentCenter({
                   disabled={loadingExam}
                   className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 cursor-pointer"
                 >
-                  Nộp bài ngay ({Object.keys(answers).length}/{activeQuestions.length} đã trả lời)
+                  Nộp bài ngay ({Object.values(answers).filter((v) => v.trim().length > 0).length}/{activeQuestions.length} đã trả lời)
                 </button>
               </div>
             </div>
@@ -724,9 +810,9 @@ export function AssessmentCenter({
           {/* Mode 3: Graded Result */}
           {result && (
             <div className="space-y-6">
-              <div className="glass-panel rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="edu-panel rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold text-sky-800">
+                  <p className="text-xs font-semibold text-[#1d4ed8]">
                     Kết quả bài kiểm tra · {result.title}
                   </p>
                   <h2 className="font-display text-3xl font-extrabold text-slate-900 tabular-nums">
@@ -744,7 +830,7 @@ export function AssessmentCenter({
                     onClick={() => setOnlyWrong((prev) => !prev)}
                     className={`rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer ${
                       onlyWrong
-                        ? 'border-amber-500 bg-amber-50 text-amber-900'
+                        ? 'border-amber-500 bg-[#fefce8] text-amber-900'
                         : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
@@ -756,7 +842,7 @@ export function AssessmentCenter({
                       setActiveQuestions([]);
                       setResult(null);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1d4ed8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Tạo đề khác</span>
@@ -770,12 +856,12 @@ export function AssessmentCenter({
                   .map((d, idx) => (
                     <div
                       key={d.questionId}
-                      className={`rounded-2xl border p-5 space-y-2.5 bg-white/95 ${
+                      className={`rounded-2xl border p-5 space-y-2.5 bg-white ${
                         d.isCorrect === true
                           ? 'border-emerald-200'
                           : d.isCorrect === false
                           ? 'border-red-200'
-                          : 'border-sky-200'
+                          : 'border-slate-200'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -788,7 +874,7 @@ export function AssessmentCenter({
                               ? 'text-emerald-700'
                               : d.isCorrect === false
                               ? 'text-red-700'
-                              : 'text-sky-800'
+                              : 'text-[#1d4ed8]'
                           }`}
                         >
                           {d.isCorrect === true ? (
@@ -835,7 +921,7 @@ export function AssessmentCenter({
                                 d.docPage
                               )
                             }
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0f2847] hover:bg-blue-50 cursor-pointer"
                           >
                             <Sparkles className="h-3.5 w-3.5" />
                             <span>
@@ -845,7 +931,7 @@ export function AssessmentCenter({
                             </span>
                           </button>
                           {aiFeedbackByQ[d.questionId] && (
-                            <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3.5 text-xs leading-relaxed text-slate-800 whitespace-pre-wrap">
+                            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-800 whitespace-pre-wrap">
                               {aiFeedbackByQ[d.questionId]}
                             </div>
                           )}

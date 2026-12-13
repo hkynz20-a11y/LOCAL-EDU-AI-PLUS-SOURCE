@@ -1,4 +1,5 @@
 export type UserRole = 'student' | 'teacher' | 'admin';
+export type GradeLevel = 10 | 11 | 12;
 
 export interface User {
   id: string;
@@ -39,6 +40,7 @@ export interface MindmapNode {
 export interface Lesson {
   id: string;
   topicId: number;
+  grade?: GradeLevel;
   code: string;
   title: string;
   docPageRange: string;
@@ -57,6 +59,7 @@ export interface Lesson {
 
 export interface Topic {
   id: number;
+  grade?: GradeLevel;
   code: string;
   title: string;
   shortTitle: string;
@@ -72,6 +75,7 @@ export interface Topic {
 export interface SourcePageChunk {
   id: string;
   topicId: number;
+  grade?: GradeLevel;
   topicTitle: string;
   lessonId: string;
   lessonTitle: string;
@@ -99,6 +103,7 @@ export type CognitiveLevel =
 export interface Question {
   id: string;
   topicId: number;
+  grade?: GradeLevel;
   lessonId?: string;
   type: QuestionType;
   level: CognitiveLevel;
@@ -115,6 +120,7 @@ export interface Question {
 
 export interface ExamConfig {
   mode: 'topic' | 'random' | 'comprehensive' | 'timed' | 'assigned';
+  grade?: GradeLevel | 'all';
   topicId?: number;
   level?: CognitiveLevel | 'all';
   questionCount: number;
@@ -164,6 +170,7 @@ export interface Landmark {
   culturalValue: string;
   curriculumConnection: string;
   relatedTopicIds: number[];
+  grades?: GradeLevel[];
   referenceSource: string;
   isHeritageDiscoveryNote?: string;
 }
@@ -173,6 +180,7 @@ export interface DigitalMaterial {
   title: string;
   type: 'image' | 'video' | 'pdf' | 'map' | 'diagram' | 'historical' | 'literary' | 'art' | 'policy';
   topicId: number;
+  grade?: GradeLevel;
   description: string;
   source: string;
   provider: string;

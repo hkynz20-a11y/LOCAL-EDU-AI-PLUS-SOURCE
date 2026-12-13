@@ -1,7 +1,10 @@
+import type { GradeLevel } from '../types/edu';
+
 export interface FigurePuzzle {
   id: string;
   name: string;
   topicId: number;
+  grade?: GradeLevel;
   docPage: number;
   clues: [string, string, string];
   acceptedAnswers: string[];
@@ -13,6 +16,7 @@ export interface MatchPair {
   left: string;
   right: string;
   topicId: number;
+  grade?: GradeLevel;
   docPage: number;
 }
 
@@ -22,6 +26,7 @@ export interface CrosswordClue {
   displayWord: string;
   clue: string;
   topicId: number;
+  grade?: GradeLevel;
   docPage: number;
 }
 
@@ -40,6 +45,7 @@ export const FIGURE_PUZZLES: FigurePuzzle[] = [
     id: 'FIG-1',
     name: 'Nguyễn Tri Phương',
     topicId: 1,
+    grade: 11,
     docPage: 2,
     clues: [
       'Ông giữ chức Tổng thống quân vụ do Vua Tự Đức chỉ đạo chỉ huy tại mặt trận Đà Nẵng năm 1858.',
@@ -53,6 +59,7 @@ export const FIGURE_PUZZLES: FigurePuzzle[] = [
     id: 'FIG-2',
     name: 'Nguyễn Duy Hiệu',
     topicId: 1,
+    grade: 11,
     docPage: 3,
     clues: [
       'Ông đỗ phó bảng năm 1879, từng giảng dạy hoàng tử Ưng Đăng trước khi về quê tham gia chống Pháp.',
@@ -66,6 +73,7 @@ export const FIGURE_PUZZLES: FigurePuzzle[] = [
     id: 'FIG-3',
     name: 'Phan Châu Trinh',
     topicId: 3,
+    grade: 11,
     docPage: 25,
     clues: [
       'Ông hiệu là Tây Hồ, Hy Mã, tự là Tử Cán, người làng Tây Lộc, khai sinh tư tưởng “Khai dân trí, chấn dân khí, hậu dân sinh”.',
@@ -79,6 +87,7 @@ export const FIGURE_PUZZLES: FigurePuzzle[] = [
     id: 'FIG-4',
     name: 'Thái Phiên',
     topicId: 1,
+    grade: 11,
     docPage: 5,
     clues: [
       'Ông giữ vai trò trọng yếu trong việc thành lập Việt Nam Quang phục hội Trung Kì.',
@@ -92,19 +101,21 @@ export const FIGURE_PUZZLES: FigurePuzzle[] = [
     id: 'FIG-5',
     name: 'Huỳnh Thị Bảo Hoà',
     topicId: 3,
+    grade: 11,
     docPage: 26,
     clues: [
       'Bà là nữ sĩ tiêu biểu của văn học viết đất Quảng giai đoạn 1920–1945.',
       'Tác phẩm “Bà Nà du ký” của bà đăng trên tạp chí Nam Phong số 163 tháng 6-1931.',
       'Bà là tác giả tiểu thuyết chữ Quốc ngữ đầu tiên in thành sách: “Tây phương mỹ nhơn” (1927).',
     ],
-    acceptedAnswers: ['huynh thi bao hoa', 'huỳnh thị bảo hoà', 'huynh thi bao hoa'],
+    acceptedAnswers: ['huynh thi bao hoa', 'huỳnh thị bảo hoà', 'huỳnh thị bảo hòa'],
     summary: 'Người phụ nữ Việt Nam đầu tiên viết tiểu thuyết bằng chữ Quốc ngữ và xuất bản thành sách (Trang 26 / PDF 30).',
   },
   {
     id: 'FIG-6',
     name: 'Nguyễn Hiển Dĩnh',
     topicId: 4,
+    grade: 11,
     docPage: 33,
     clues: [
       'Ông sinh năm 1853 tại làng An Quán (Điện Bàn), từng làm quan đến chức Tuần vũ (cụ Tuần An Quán).',
@@ -114,6 +125,48 @@ export const FIGURE_PUZZLES: FigurePuzzle[] = [
     acceptedAnswers: ['nguyen hien dinh', 'nguyễn hiển dĩnh'],
     summary: 'Nghệ nhân, soạn giả Tuồng bậc thầy của đất Quảng (Trang 33 / PDF 37).',
   },
+  {
+    id: 'FIG-G10-1',
+    name: 'Huỳnh Bá Quát',
+    topicId: 104,
+    grade: 10,
+    docPage: 32,
+    clues: [
+      'Ông là nghệ nhân từ Thanh Hoá vào lập làng Quán Khái (Ngũ Hành Sơn, Đà Nẵng) vào thế kỉ XVII.',
+      'Ông đã phát hiện giá trị đá cẩm thạch Ngũ Hành Sơn và truyền dạy kĩ thuật chạm khắc tinh xảo cho dân làng.',
+      'Ông được tôn vinh là tổ nghề của làng điêu khắc đá mỹ nghệ Non Nước (DSVH phi vật thể quốc gia năm 2014).',
+    ],
+    acceptedAnswers: ['huynh ba quat', 'huỳnh bá quát'],
+    summary: 'Tổ nghề điêu khắc đá mỹ nghệ Non Nước – Ngũ Hành Sơn (Lớp 10, Chủ đề 4, trang 32).',
+  },
+  {
+    id: 'FIG-G12-1',
+    name: 'Nguyễn Văn Thoại',
+    topicId: 121,
+    grade: 12,
+    docPage: 2,
+    clues: [
+      'Ông sinh năm 1761 tại làng An Hải (nay thuộc quận Sơn Trà, TP Đà Nẵng), thường được gọi bằng tước hiệu Thoại Ngọc Hầu.',
+      'Ông có công lớn trong công cuộc khẩn hoang và bảo vệ vùng biên giới Tây Nam Bộ đầu thế kỉ XIX.',
+      'Ông là người trực tiếp chỉ huy đào hai tuyến kênh lịch sử là kênh Thoại Hà và kênh Vĩnh Tế.',
+    ],
+    acceptedAnswers: ['nguyen van thoai', 'nguyễn văn thoại', 'thoai ngoc hau', 'thoại ngọc hầu'],
+    summary: 'Danh thần Thoại Ngọc Hầu (1761–1829) quê An Hải, Sơn Trà (Lớp 12, Chủ đề 1, trang 2).',
+  },
+  {
+    id: 'FIG-G12-2',
+    name: 'Phan Huỳnh Điểu',
+    topicId: 123,
+    grade: 12,
+    docPage: 26,
+    clues: [
+      'Ông sinh năm 1924 tại Đà Nẵng, được mệnh danh là “Cánh chim vàng” của nền tân nhạc Việt Nam.',
+      'Cuối năm 1945 tại Đà Nẵng, ông sáng tác bài hát “Đoàn Vệ quốc quân” và sau này nổi tiếng với “Bóng cây Kơ-nia”, “Thuyền và biển”.',
+      'Năm 2000, ông vinh dự được trao tặng Giải thưởng Hồ Chí Minh về Văn học Nghệ thuật.',
+    ],
+    acceptedAnswers: ['phan huynh dieu', 'phan huỳnh điểu'],
+    summary: 'Nhạc sĩ lớn của nền âm nhạc Việt Nam, người con ưu tú của Đà Nẵng (Lớp 12, Chủ đề 3, trang 26).',
+  },
 ];
 
 export const EVENT_FIGURE_PAIRS: MatchPair[] = [
@@ -122,6 +175,7 @@ export const EVENT_FIGURE_PAIRS: MatchPair[] = [
     left: 'Chiến đấu bảo vệ Đà Nẵng (1858–1860)',
     right: 'Nguyễn Tri Phương',
     topicId: 1,
+    grade: 11,
     docPage: 2,
   },
   {
@@ -129,6 +183,7 @@ export const EVENT_FIGURE_PAIRS: MatchPair[] = [
     left: 'Bí thư đầu tiên Đảng bộ Quảng Nam (28-3-1930)',
     right: 'Phan Văn Định',
     topicId: 1,
+    grade: 11,
     docPage: 6,
   },
   {
@@ -136,6 +191,7 @@ export const EVENT_FIGURE_PAIRS: MatchPair[] = [
     left: 'Thành lập Hội khuyến học đầu tiên cả nước (1936)',
     right: 'Huỳnh Thúc Kháng',
     topicId: 2,
+    grade: 11,
     docPage: 23,
   },
   {
@@ -143,6 +199,7 @@ export const EVENT_FIGURE_PAIRS: MatchPair[] = [
     left: 'Tác giả tập truyện ngắn “Gió đầu mùa” (1937)',
     right: 'Thạch Lam',
     topicId: 3,
+    grade: 11,
     docPage: 27,
   },
   {
@@ -150,6 +207,7 @@ export const EVENT_FIGURE_PAIRS: MatchPair[] = [
     left: 'Cây bút hàng đầu Tuồng cách mạng, Giải thưởng HCM 1996',
     right: 'Tống Phước Phổ',
     topicId: 4,
+    grade: 11,
     docPage: 33,
   },
   {
@@ -157,7 +215,40 @@ export const EVENT_FIGURE_PAIRS: MatchPair[] = [
     left: 'Gia đình 11 liệt sĩ ở Điện Thắng, Điện Bàn',
     right: 'Mẹ Việt Nam anh hùng Nguyễn Thị Thứ',
     topicId: 1,
+    grade: 11,
     docPage: 13,
+  },
+  {
+    id: 'MP-G10-1',
+    left: 'Khởi dựng nghề đá mỹ nghệ Non Nước thế kỉ XVII',
+    right: 'Tổ nghề Huỳnh Bá Quát',
+    topicId: 104,
+    grade: 10,
+    docPage: 32,
+  },
+  {
+    id: 'MP-G12-1',
+    left: 'Chỉ huy đào kênh Thoại Hà – kênh Vĩnh Tế (Nam Bộ)',
+    right: 'Thoại Ngọc Hầu (Nguyễn Văn Thoại)',
+    topicId: 121,
+    grade: 12,
+    docPage: 2,
+  },
+  {
+    id: 'MP-G12-2',
+    left: 'Tác giả “Đoàn Vệ quốc quân”, Giải thưởng HCM 2000',
+    right: 'Nhạc sĩ Phan Huỳnh Điểu',
+    topicId: 123,
+    grade: 12,
+    docPage: 26,
+  },
+  {
+    id: 'MP-G12-3',
+    left: 'Tác giả tiểu thuyết – kí “Đà Nẵng vùng lên”, “Bức thư làng Mực”',
+    right: 'Nhà văn Nguyễn Chí Trung',
+    topicId: 122,
+    grade: 12,
+    docPage: 16,
   },
 ];
 
@@ -166,8 +257,9 @@ export const CROSSWORD_CLUES: CrosswordClue[] = [
     id: 'CW-1',
     word: 'DIENHAI',
     displayWord: 'ĐIỆN HẢI',
-    clue: 'Tên ngôi thành cổ phòng thủ cửa biển Đà Nẵng gắn với cuộc kháng chiến 1858–1860 (7 chữ cái, viết liền không dấu).',
+    clue: 'Tên ngôi thành cổ phòng thủ cửa biển Đà Nẵng gắn với cuộc kháng chiến 1858–1860 (7 chữ cái).',
     topicId: 1,
+    grade: 11,
     docPage: 1,
   },
   {
@@ -176,6 +268,7 @@ export const CROSSWORD_CLUES: CrosswordClue[] = [
     displayWord: 'DUY TÂN',
     clue: 'Phong trào cải cách giáo dục – văn hoá – kinh tế do Phan Châu Trinh, Huỳnh Thúc Kháng, Trần Quý Cáp phát động năm 1906 (6 chữ cái).',
     topicId: 1,
+    grade: 11,
     docPage: 4,
   },
   {
@@ -184,6 +277,7 @@ export const CROSSWORD_CLUES: CrosswordClue[] = [
     displayWord: 'NGŨ PHỤNG',
     clue: 'Hai chữ đầu trong danh hiệu khoa cử năm Mậu Tuất 1898 khi 5 người đất Quảng cùng đỗ đại khoa (8 chữ cái).',
     topicId: 2,
+    grade: 11,
     docPage: 21,
   },
   {
@@ -192,6 +286,7 @@ export const CROSSWORD_CLUES: CrosswordClue[] = [
     displayWord: 'CÔN LÔN',
     clue: 'Địa danh trong nhan đề bài thơ nổi tiếng năm 1908 của Phan Châu Trinh: “Đập đá ở ...” (6 chữ cái).',
     topicId: 3,
+    grade: 11,
     docPage: 28,
   },
   {
@@ -200,6 +295,7 @@ export const CROSSWORD_CLUES: CrosswordClue[] = [
     displayWord: 'TUỒNG VĂN',
     clue: 'Dòng Tuồng mà nghệ thuật Tuồng xứ Quảng đặc biệt ưa chuộng với động tác nhẹ nhàng, uyển chuyển (8 chữ cái).',
     topicId: 4,
+    grade: 11,
     docPage: 30,
   },
   {
@@ -208,7 +304,44 @@ export const CROSSWORD_CLUES: CrosswordClue[] = [
     displayWord: 'CHU LAI',
     clue: 'Tên sân bay định hướng nâng cấp đạt chuẩn quốc tế cấp 4F và khu kinh tế động lực gắn với cảng biển (6 chữ cái).',
     topicId: 6,
+    grade: 11,
     docPage: 57,
+  },
+  {
+    id: 'CW-G10-1',
+    word: 'NAMO',
+    displayWord: 'NAM Ô',
+    clue: 'Làng nghề nước mắm truyền thống hơn 400 năm tuổi ở Liên Chiểu, Đà Nẵng (4 chữ cái).',
+    topicId: 104,
+    grade: 10,
+    docPage: 34,
+  },
+  {
+    id: 'CW-G10-2',
+    word: 'SONTRA',
+    displayWord: 'SƠN TRÀ',
+    clue: 'Bán đảo được mệnh danh là “lá phổi xanh” của Đà Nẵng, nơi sinh sống của Voọc chà vá chân nâu (6 chữ cái).',
+    topicId: 105,
+    grade: 10,
+    docPage: 42,
+  },
+  {
+    id: 'CW-G12-1',
+    word: 'VINHTE',
+    displayWord: 'VĨNH TẾ',
+    clue: 'Tên con kênh đào nổi tiếng vùng biên giới Tây Nam do Thoại Ngọc Hầu chỉ huy thực hiện (6 chữ cái).',
+    topicId: 121,
+    grade: 12,
+    docPage: 2,
+  },
+  {
+    id: 'CW-G12-2',
+    word: 'NONNUOC',
+    displayWord: 'NON NƯỚC',
+    clue: 'Tên tạp chí văn nghệ của Hội Nhà văn TP Đà Nẵng và cũng là tên làng đá mỹ nghệ Ngũ Hành Sơn (7 chữ cái).',
+    topicId: 122,
+    grade: 12,
+    docPage: 21,
   },
 ];
 

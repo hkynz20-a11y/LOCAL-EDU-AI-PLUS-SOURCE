@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="arrRbac" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="640" fill="#f8fafc"/>
+  <rect x="0" y="0" width="1200" height="64" fill="#0f2847"/>
+  <text x="600" y="40" text-anchor="middle" font-size="21" font-weight="700" fill="#ffffff">
+    SƠ ĐỒ PHÂN QUYỀN &amp; LUỒNG ĐĂNG KÝ – KIỂM DUYỆT 3 VAI TRÒ (RBAC)
+  </text>
+
+  <!-- Column 1: Student -->
+  <rect x="40" y="92" width="355" height="510" rx="14" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <rect x="40" y="92" width="355" height="44" rx="14" fill="#1d4ed8"/>
+  <rect x="40" y="122" width="355" height="14" fill="#1d4ed8"/>
+  <text x="217" y="120" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">
+    HỌC SINH THPT (student)
+  </text>
+
+  <rect x="64" y="158" width="307" height="84" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.5"/>
+  <text x="217" y="184" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f2847">Đăng ký / [DEMO] Học sinh 11</text>
+  <text x="217" y="206" text-anchor="middle" font-size="12" fill="#334155">Nhập Họ tên, Mã lớp (GD10/11/12), Email</text>
+  <text x="217" y="226" text-anchor="middle" font-size="12" fill="#1d4ed8">Kích hoạt ngay tài khoản Học sinh</text>
+
+  <line x1="217" y1="244" x2="217" y2="278" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrRbac)"/>
+
+  <rect x="64" y="282" width="307" height="200" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="217" y="308" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f2847">Quyền hạn được phép</text>
+  <text x="82" y="336" font-size="12" fill="#334155">✓ Học 16 chủ đề – 33 bài (Lớp 10·11·12)</text>
+  <text x="82" y="360" font-size="12" fill="#334155">✓ Hỏi đáp Trợ lý LOCAL AI &amp; Voice</text>
+  <text x="82" y="384" font-size="12" fill="#334155">✓ Làm bài kiểm tra 58+ câu hỏi</text>
+  <text x="82" y="408" font-size="12" fill="#334155">✓ Chơi 8 trò chơi &amp; Lưu điểm hồ sơ</text>
+  <text x="82" y="432" font-size="12" fill="#334155">✓ Khám phá Bản đồ 9 địa danh &amp; Tư liệu</text>
+  <text x="82" y="456" font-size="12" fill="#334155">✓ Tham gia Lớp học trực tiếp theo mã</text>
+
+  <rect x="64" y="502" width="307" height="76" rx="10" fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+  <text x="217" y="528" text-anchor="middle" font-size="12.5" font-weight="700" fill="#991b1b">Giới hạn bảo vệ máy chủ</text>
+  <text x="217" y="550" text-anchor="middle" font-size="11.5" fill="#7f1d1d">Chặn truy cập /api/teacher/* và /api/admin/*</text>
+  <text x="217" y="566" text-anchor="middle" font-size="11.5" fill="#7f1d1d">(Trả về mã HTTP 403 Forbidden)</text>
+
+  <!-- Column 2: Teacher -->
+  <rect x="422" y="92" width="356" height="510" rx="14" fill="#ffffff" stroke="#0f2847" stroke-width="2"/>
+  <rect x="422" y="92" width="356" height="44" rx="14" fill="#0f2847"/>
+  <rect x="422" y="122" width="356" height="14" fill="#0f2847"/>
+  <text x="600" y="120" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">
+    GIÁO VIÊN THPT (teacher)
+  </text>
+
+  <rect x="446" y="158" width="308" height="114" rx="10" fill="#fefce8" stroke="#eab308" stroke-width="1.5"/>
+  <text x="600" y="182" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f2847">2 cách tạo tài khoản Giáo viên</text>
+  <text x="462" y="206" font-size="12" fill="#334155">1. Có Mã mời trường cấp → Kích hoạt ngay</text>
+  <text x="462" y="228" font-size="12" fill="#334155">2. Không có mã → Trạng thái Chờ duyệt</text>
+  <text x="462" y="250" font-size="11.5" fill="#854d0e">(Chặn đăng nhập cho tới khi Admin duyệt)</text>
+
+  <line x1="600" y1="274" x2="600" y2="302" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrRbac)"/>
+
+  <rect x="446" y="306" width="308" height="184" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="600" y="332" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f2847">Quyền hạn nghiệp vụ Sư phạm</text>
+  <text x="464" y="358" font-size="12" fill="#334155">✓ Tạo &amp; sửa Giáo án 5512 bằng AI</text>
+  <text x="464" y="382" font-size="12" fill="#334155">✓ Tạo &amp; trình chiếu toàn màn hình Slide AI</text>
+  <text x="464" y="406" font-size="12" fill="#334155">✓ Sinh câu hỏi AI &amp; Kiểm duyệt (Approve)</text>
+  <text x="464" y="430" font-size="12" fill="#334155">✓ Mở phòng Lớp học trực tiếp &amp; Giao đề</text>
+  <text x="464" y="454" font-size="12" fill="#334155">✓ Xem thống kê lớp &amp; Gợi ý chấm tự luận</text>
+  <text x="464" y="476" font-size="11.5" fill="#1d4ed8">✓ Toàn quyền phân hệ Học tập như Học sinh</text>
+
+  <rect x="446" y="506" width="308" height="72" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="600" y="532" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f2847">Nguyên tắc AI có kiểm soát</text>
+  <text x="600" y="554" text-anchor="middle" font-size="11.5" fill="#334155">Câu hỏi AI tạo luôn ở trạng thái pending</text>
+  <text x="600" y="570" text-anchor="middle" font-size="11.5" fill="#334155">chỉ hiển thị cho HS sau khi GV phê duyệt</text>
+
+  <!-- Column 3: Admin -->
+  <rect x="805" y="92" width="355" height="510" rx="14" fill="#ffffff" stroke="#0f2847" stroke-width="2"/>
+  <rect x="805" y="92" width="355" height="44" rx="14" fill="#1e3a5f"/>
+  <rect x="805" y="122" width="355" height="14" fill="#1e3a5f"/>
+  <text x="982" y="120" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">
+    QUẢN TRỊ VIÊN (admin)
+  </text>
+
+  <rect x="829" y="158" width="307" height="114" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="982" y="182" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f2847">Bảo mật Truy cập Quản trị</text>
+  <text x="845" y="206" font-size="12" fill="#334155">• Khởi tạo 1 lần đầu hoặc dùng Secret</text>
+  <text x="845" y="228" font-size="12" fill="#334155">• Khôi phục mật khẩu bằng ADMIN_PASSCODE</text>
+  <text x="845" y="250" font-size="11.5" fill="#1d4ed8">• Giới hạn số lần thử (Rate limit IP)</text>
+
+  <line x1="982" y1="274" x2="982" y2="302" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrRbac)"/>
+
+  <rect x="829" y="306" width="307" height="184" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="982" y="332" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f2847">Quyền hạn Quản trị Hệ thống</text>
+  <text x="847" y="358" font-size="12" fill="#334155">✓ Phê duyệt / Từ chối Giáo viên chờ duyệt</text>
+  <text x="847" y="382" font-size="12" fill="#334155">✓ Cấp Mã mời Giáo viên &amp; Tạo tài khoản</text>
+  <text x="847" y="406" font-size="12" fill="#334155">✓ Quản lý Lớp học (Khối 10 · 11 · 12)</text>
+  <text x="847" y="430" font-size="12" fill="#334155">✓ Kiểm duyệt Học liệu &amp; Ngân hàng đề</text>
+  <text x="847" y="454" font-size="12" fill="#334155">✓ Cấu hình Model AI, Rate Limit, Nhật ký</text>
+  <text x="847" y="476" font-size="12" fill="#334155">✓ Sao lưu &amp; Khôi phục toàn bộ JSON</text>
+
+  <rect x="829" y="506" width="307" height="72" rx="10" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="982" y="532" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f46">Liên kết Phê duyệt Giáo viên</text>
+  <text x="982" y="554" text-anchor="middle" font-size="11.5" fill="#047857">Admin bấm Phê duyệt → Tài khoản GV</text>
+  <text x="982" y="570" text-anchor="middle" font-size="11.5" fill="#047857">chuyển sang active và đăng nhập được ngay</text>
+
+  <!-- Cross link Admin -> Teacher approval -->
+  <path d="M 829 354 L 785 354 L 785 235 L 756 235" fill="none" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrRbac)"/>
+</svg>

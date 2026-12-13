@@ -13,8 +13,9 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import type { DigitalMaterial, Landmark, Topic } from '../types/edu';
-import { TOPIC_LABELS_SHORT } from '../utils/api';
+import { getTopicGrade } from '../data/curriculum';
+import type { DigitalMaterial, GradeLevel, Landmark, Topic } from '../types/edu';
+import { GRADE_LABELS, TOPIC_LABELS_SHORT } from '../utils/api';
 
 interface DiscoveryAndArchiveProps {
   landmarks: Landmark[];
@@ -81,7 +82,7 @@ function BuiltInDanangSvgMap({
   onSelect: (lm: Landmark) => void;
 }) {
   return (
-    <div className="relative h-[400px] sm:h-[440px] w-full bg-sky-100 select-none overflow-hidden">
+    <div className="relative h-[400px] sm:h-[440px] w-full bg-blue-50 select-none overflow-hidden">
       <svg
         viewBox="0 0 800 460"
         className="h-full w-full"
@@ -204,14 +205,14 @@ function BuiltInDanangSvgMap({
                     y1="0"
                     x2={offset.dx}
                     y2={offset.dy}
-                    stroke={isSelected ? '#0f172a' : '#0284c7'}
+                    stroke={isSelected ? '#0f2847' : '#1d4ed8'}
                     strokeWidth={isSelected ? '1.8' : '1.1'}
                     opacity="0.8"
                   />
                   {/* True coordinate anchor dot */}
                   <circle
                     r={isSelected ? 5.5 : 4}
-                    fill={isSelected ? '#0f172a' : '#0369a1'}
+                    fill={isSelected ? '#0f2847' : '#1d4ed8'}
                     stroke="#ffffff"
                     strokeWidth="1.5"
                   />
@@ -224,7 +225,7 @@ function BuiltInDanangSvgMap({
                       height="22"
                       rx="11"
                       fill={isSelected ? '#0f172a' : '#ffffff'}
-                      stroke={isSelected ? '#0f172a' : '#0284c7'}
+                      stroke={isSelected ? '#0f2847' : '#1d4ed8'}
                       strokeWidth={isSelected ? '1.5' : '1'}
                     />
                     <circle
@@ -260,7 +261,7 @@ function BuiltInDanangSvgMap({
                   {isSelected && <circle r="20" fill="#0284c7" opacity="0.22" />}
                   <circle
                     r={isSelected ? 14 : 11}
-                    fill={isSelected ? '#0f172a' : '#0369a1'}
+                    fill={isSelected ? '#0f2847' : '#1d4ed8'}
                     stroke="#ffffff"
                     strokeWidth="2.5"
                   />
@@ -308,19 +309,19 @@ function BuiltInDanangSvgMap({
 function ArchiveCustomGraphic({ material }: { material: DigitalMaterial }) {
   if (material.id === 'MAT-00') {
     return (
-      <div className="h-44 w-full bg-gradient-to-br from-sky-800 via-sky-700 to-indigo-800 p-5 flex flex-col justify-between text-white">
-        <div className="text-[11px] font-semibold text-sky-200">
+      <div className="h-44 w-full bg-gradient-to-br from-[#0f2847] via-[#13315c] to-[#1d4ed8] p-5 flex flex-col justify-between text-white">
+        <div className="text-[11px] font-semibold text-blue-200">
           SỞ GIÁO DỤC VÀ ĐÀO TẠO TP ĐÀ NẴNG
         </div>
         <div>
           <p className="font-display text-lg font-extrabold leading-snug">
             Tài liệu Giáo dục địa phương Lớp 11
           </p>
-          <p className="text-xs text-sky-100 mt-1">
+          <p className="text-xs text-blue-100 mt-1">
             6 Chủ đề chính thức · Toàn văn 70 trang PDF
           </p>
         </div>
-        <div className="text-[11px] font-mono-data text-sky-200">
+        <div className="text-[11px] font-mono-data text-blue-200">
           Trường THPT Bắc Trà My · Năm học 2025–2026
         </div>
       </div>
@@ -329,7 +330,7 @@ function ArchiveCustomGraphic({ material }: { material: DigitalMaterial }) {
 
   if (material.id === 'MAT-05') {
     return (
-      <div className="h-44 w-full bg-gradient-to-br from-emerald-50 via-sky-50 to-cyan-100 p-4 flex items-center justify-center">
+      <div className="h-44 w-full bg-slate-100 p-4 flex items-center justify-center">
         <svg viewBox="0 0 320 130" className="h-full w-full max-w-[300px]" aria-hidden="true">
           <rect x="8" y="10" width="304" height="32" rx="6" fill="#0369a1" />
           <text x="160" y="30" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#ffffff">
@@ -362,7 +363,7 @@ function ArchiveCustomGraphic({ material }: { material: DigitalMaterial }) {
   }
 
   return (
-    <div className="h-44 w-full bg-gradient-to-br from-sky-100 via-cyan-50 to-emerald-50 p-4 flex items-center justify-center">
+    <div className="h-44 w-full bg-slate-100 p-4 flex items-center justify-center">
       <svg viewBox="0 0 320 130" className="h-full w-full max-w-[300px]" aria-hidden="true">
         <path
           d="M 18,16 L 190,16 Q 230,36 220,58 Q 195,70 212,116 L 18,116 Z"
@@ -407,6 +408,7 @@ export function DiscoveryAndArchive({
   const [selectedLandmarkId, setSelectedLandmarkId] = useState<string>(
     landmarks[0]?.id ?? 'LM-01'
   );
+  const [archiveGrade, setArchiveGrade] = useState<GradeLevel | 'all'>('all');
   const [archiveTopic, setArchiveTopic] = useState<number | 'all'>('all');
   const [archiveType, setArchiveType] = useState<DigitalMaterial['type'] | 'all'>('all');
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
@@ -425,13 +427,23 @@ export function DiscoveryAndArchive({
     [landmarks, selectedLandmarkId]
   );
 
+  const visibleArchiveTopics = useMemo(
+    () =>
+      archiveGrade === 'all'
+        ? topics
+        : topics.filter((t) => (t.grade ?? getTopicGrade(t.id)) === archiveGrade),
+    [topics, archiveGrade]
+  );
+
   const filteredMaterials = useMemo(() => {
     return materials.filter((m) => {
+      const mGrade = m.grade ?? getTopicGrade(m.topicId);
+      if (archiveGrade !== 'all' && mGrade !== archiveGrade) return false;
       if (archiveTopic !== 'all' && m.topicId !== archiveTopic) return false;
       if (archiveType !== 'all' && m.type !== archiveType) return false;
       return true;
     });
-  }, [materials, archiveTopic, archiveType]);
+  }, [materials, archiveGrade, archiveTopic, archiveType]);
 
   // Initialize Leaflet Map whenever tab === 'map' and mapMode !== 'vector'
   useEffect(() => {
@@ -510,7 +522,7 @@ export function DiscoveryAndArchive({
       const isSelected = lm.id === selectedLandmarkId;
       const markerIcon = L.divIcon({
         className: 'custom-danang-pin',
-        html: `<div style="width:${isSelected ? 32 : 28}px;height:${isSelected ? 32 : 28}px;border-radius:9999px;background:${isSelected ? '#0f172a' : '#0369a1'};color:#fff;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;box-shadow:0 3px 8px rgba(15,23,42,0.35);">${idx + 1}</div>`,
+        html: `<div style="width:${isSelected ? 32 : 28}px;height:${isSelected ? 32 : 28}px;border-radius:9999px;background:${isSelected ? '#0f2847' : '#1d4ed8'};color:#fff;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;box-shadow:0 3px 8px rgba(15,23,42,0.35);">${idx + 1}</div>`,
         iconSize: [isSelected ? 32 : 28, isSelected ? 32 : 28],
         iconAnchor: [isSelected ? 16 : 14, isSelected ? 16 : 14],
       });
@@ -558,7 +570,7 @@ export function DiscoveryAndArchive({
       marker.setIcon(
         L.divIcon({
           className: 'custom-danang-pin',
-          html: `<div style="width:${isSelected ? 32 : 28}px;height:${isSelected ? 32 : 28}px;border-radius:9999px;background:${isSelected ? '#0f172a' : '#0369a1'};color:#fff;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;box-shadow:0 3px 8px rgba(15,23,42,0.35);">${idx + 1}</div>`,
+          html: `<div style="width:${isSelected ? 32 : 28}px;height:${isSelected ? 32 : 28}px;border-radius:9999px;background:${isSelected ? '#0f2847' : '#1d4ed8'};color:#fff;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;box-shadow:0 3px 8px rgba(15,23,42,0.35);">${idx + 1}</div>`,
           iconSize: [isSelected ? 32 : 28, isSelected ? 32 : 28],
           iconAnchor: [isSelected ? 16 : 14, isSelected ? 16 : 14],
         })
@@ -591,22 +603,22 @@ export function DiscoveryAndArchive({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
-      <div className="glass-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="edu-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
             Bản đồ khám phá Đà Nẵng & Kho tư liệu số
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Kết nối {landmarks.length} địa danh lịch sử – văn hoá tiêu biểu và tư liệu ảnh chuẩn xác theo 6 chủ đề lớp 11.
+            Kết nối {landmarks.length} địa danh lịch sử – văn hoá tiêu biểu và tư liệu ảnh chuẩn xác theo chương trình THPT (Lớp 10, 11 và 12).
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-sky-50 p-1 rounded-xl border border-sky-100 self-start sm:self-auto">
+        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setTab('map')}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-              tab === 'map' ? 'bg-white text-sky-900 shadow-sm' : 'text-slate-600'
+              tab === 'map' ? 'bg-white text-[#0f2847] shadow-sm' : 'text-slate-600'
             }`}
           >
             <MapPin className="h-3.5 w-3.5" />
@@ -616,7 +628,7 @@ export function DiscoveryAndArchive({
             type="button"
             onClick={() => setTab('archive')}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-              tab === 'archive' ? 'bg-white text-sky-900 shadow-sm' : 'text-slate-600'
+              tab === 'archive' ? 'bg-white text-[#0f2847] shadow-sm' : 'text-slate-600'
             }`}
           >
             <FileText className="h-3.5 w-3.5" />
@@ -629,15 +641,15 @@ export function DiscoveryAndArchive({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Map Canvas + Controls + 9 Landmark Selector Grid */}
           <div className="lg:col-span-7 space-y-4">
-            <div className="rounded-2xl border border-sky-200 bg-white overflow-hidden shadow-sm">
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
               {/* Map Layer & Zoom Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-100 bg-sky-50/70 px-3.5 py-2.5">
-                <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-sky-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200">
                   <button
                     type="button"
                     onClick={() => setMapMode('street')}
                     className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                      mapMode === 'street' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                      mapMode === 'street' ? 'bg-[#0f2847] text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <Layers className="h-3.5 w-3.5" />
@@ -647,7 +659,7 @@ export function DiscoveryAndArchive({
                     type="button"
                     onClick={() => setMapMode('satellite')}
                     className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                      mapMode === 'satellite' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                      mapMode === 'satellite' ? 'bg-[#0f2847] text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <Satellite className="h-3.5 w-3.5" />
@@ -657,7 +669,7 @@ export function DiscoveryAndArchive({
                     type="button"
                     onClick={() => setMapMode('vector')}
                     className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                      mapMode === 'vector' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                      mapMode === 'vector' ? 'bg-[#0f2847] text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <Compass className="h-3.5 w-3.5" />
@@ -670,14 +682,14 @@ export function DiscoveryAndArchive({
                     <button
                       type="button"
                       onClick={handleFitAllBounds}
-                      className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-xs font-semibold text-sky-900 hover:bg-sky-50 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2847] hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <span>Toàn cảnh (9 điểm)</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleFocusDowntown}
-                      className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-xs font-semibold text-sky-900 hover:bg-sky-50 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#0f2847] hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <ZoomIn className="h-3.5 w-3.5" />
                       <span>Trung tâm Sông Hàn</span>
@@ -687,7 +699,7 @@ export function DiscoveryAndArchive({
               </div>
 
               {tileNotice && (
-                <div className="bg-amber-50 border-b border-amber-200 px-3.5 py-2 text-xs text-amber-900">
+                <div className="bg-[#fefce8] border-b border-amber-200 px-3.5 py-2 text-xs text-amber-900">
                   {tileNotice}
                 </div>
               )}
@@ -702,7 +714,7 @@ export function DiscoveryAndArchive({
                 <div
                   ref={mapContainerRef}
                   data-testid="danang-leaflet-map"
-                  className="h-[400px] sm:h-[440px] w-full z-10 bg-sky-100"
+                  className="h-[400px] sm:h-[440px] w-full z-10 bg-blue-50"
                 />
               )}
             </div>
@@ -717,11 +729,11 @@ export function DiscoveryAndArchive({
                     onClick={() => handleSelectLandmark(lm)}
                     className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
                       active
-                        ? 'border-sky-700 bg-sky-700 text-white'
-                        : 'border-sky-100 bg-white/95 text-slate-800 hover:border-sky-300'
+                        ? 'border-[#0f2847] bg-[#0f2847] text-white'
+                        : 'border-slate-200 bg-white text-slate-800 hover:border-[#1d4ed8]'
                     }`}
                   >
-                    <p className={`text-[11px] font-semibold ${active ? 'text-sky-100' : 'text-sky-800'}`}>
+                    <p className={`text-[11px] font-semibold ${active ? 'text-blue-100' : 'text-[#1d4ed8]'}`}>
                       {idx + 1}. {CATEGORY_LABELS[lm.category]}
                     </p>
                     <p className="font-display text-sm font-bold mt-0.5">{lm.name}</p>
@@ -734,7 +746,7 @@ export function DiscoveryAndArchive({
           {/* Detail Panel */}
           <div className="lg:col-span-5">
             {selectedLandmark && (
-              <article className="rounded-2xl border border-sky-100 bg-white/95 overflow-hidden shadow-sm">
+              <article className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
                 {selectedLandmark.imageUrl && !imgErrors[selectedLandmark.id] ? (
                   <div className="relative group">
                     <img
@@ -763,7 +775,7 @@ export function DiscoveryAndArchive({
                           })
                         }
                         aria-label={`Xem ảnh lớn ${selectedLandmark.name}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-900 hover:bg-white shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-900 hover:bg-white shrink-0 cursor-pointer"
                       >
                         <Maximize2 className="h-3 w-3" />
                         <span>Phóng to</span>
@@ -771,10 +783,10 @@ export function DiscoveryAndArchive({
                     </div>
                   </div>
                 ) : (
-                  <div className="h-44 w-full bg-gradient-to-br from-sky-100 via-sky-50 to-indigo-100 flex items-center justify-center p-6 text-center">
+                  <div className="h-44 w-full bg-gradient-to-br from-slate-100 via-slate-50 to-blue-50 flex items-center justify-center p-6 text-center">
                     <div>
-                      <MapPin className="mx-auto h-8 w-8 text-sky-700 mb-2" />
-                      <p className="font-display text-base font-bold text-sky-900">
+                      <MapPin className="mx-auto h-8 w-8 text-[#1d4ed8] mb-2" />
+                      <p className="font-display text-base font-bold text-[#0f2847]">
                         {selectedLandmark.name}
                       </p>
                     </div>
@@ -783,7 +795,7 @@ export function DiscoveryAndArchive({
 
                 <div className="p-6 space-y-4">
                   <div>
-                    <p className="text-xs font-semibold text-sky-800">
+                    <p className="text-xs font-semibold text-[#1d4ed8]">
                       {CATEGORY_LABELS[selectedLandmark.category]} · {selectedLandmark.location}
                     </p>
                     <h2 className="font-display text-xl font-bold text-slate-900 mt-1">
@@ -805,8 +817,10 @@ export function DiscoveryAndArchive({
                       <span>{selectedLandmark.culturalValue}</span>
                     </div>
                     <div>
-                      <strong className="text-slate-900">Gắn kết chương trình lớp 11: </strong>
-                      <span className="text-sky-800 font-medium">
+                      <strong className="text-slate-900">
+                        Gắn kết chương trình ({(selectedLandmark.grades ?? [11]).map((g) => `Lớp ${g}`).join(' · ')}):{' '}
+                      </strong>
+                      <span className="text-[#1d4ed8] font-medium">
                         {selectedLandmark.curriculumConnection}
                       </span>
                     </div>
@@ -816,23 +830,27 @@ export function DiscoveryAndArchive({
                   </div>
 
                   {selectedLandmark.isHeritageDiscoveryNote && (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900">
+                    <div className="rounded-xl border border-amber-200 bg-[#fefce8] p-3 text-xs text-amber-900">
                       {selectedLandmark.isHeritageDiscoveryNote}
                     </div>
                   )}
 
                   <div className="flex flex-wrap items-center gap-2 pt-2">
-                    {selectedLandmark.relatedTopicIds.map((tId) => (
-                      <button
-                        key={tId}
-                        type="button"
-                        onClick={() => onJumpToTopic(tId)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-sky-50 border border-sky-200 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-700 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <BookOpen className="h-3.5 w-3.5" />
-                        <span>Học Chủ đề {tId}</span>
-                      </button>
-                    ))}
+                    {selectedLandmark.relatedTopicIds.map((tId) => {
+                      const tGrade = getTopicGrade(tId);
+                      const shortPrefix = TOPIC_LABELS_SHORT[tId]?.split(':')[0] || `Chủ đề ${tId}`;
+                      return (
+                        <button
+                          key={tId}
+                          type="button"
+                          onClick={() => onJumpToTopic(tId)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-100 border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#0f2847] hover:bg-[#0f2847] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <BookOpen className="h-3.5 w-3.5" />
+                          <span>Học {shortPrefix} {tGrade === 11 ? '(Lớp 11)' : ''}</span>
+                        </button>
+                      );
+                    })}
                     <a
                       href={
                         selectedLandmark.googleMapsUrl ||
@@ -840,7 +858,7 @@ export function DiscoveryAndArchive({
                       }
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-900 whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#1d4ed8] hover:text-[#0f2847] whitespace-nowrap shrink-0"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>Mở trên Google Maps</span>
@@ -855,8 +873,28 @@ export function DiscoveryAndArchive({
 
       {tab === 'archive' && (
         <div className="space-y-5">
-          <div className="rounded-2xl border border-sky-100 bg-white/95 p-5 flex flex-col sm:flex-row gap-4 items-start sm:items-end justify-between">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 w-full">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col lg:flex-row gap-4 items-start lg:items-end justify-between">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 w-full">
+              <div>
+                <label htmlFor="arc-grade" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Khối lớp
+                </label>
+                <select
+                  id="arc-grade"
+                  value={archiveGrade}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setArchiveGrade(val === 'all' ? 'all' : (Number(val) as GradeLevel));
+                    setArchiveTopic('all');
+                  }}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                >
+                  <option value="all">Tất cả 3 khối (10 · 11 · 12)</option>
+                  <option value="10">Lớp 10</option>
+                  <option value="11">Lớp 11</option>
+                  <option value="12">Lớp 12</option>
+                </select>
+              </div>
               <div>
                 <label htmlFor="arc-topic" className="block text-xs font-semibold text-slate-700 mb-1">
                   Lọc theo chủ đề
@@ -869,10 +907,10 @@ export function DiscoveryAndArchive({
                   }
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                 >
-                  <option value="all">Tất cả 6 chủ đề</option>
-                  {topics.map((t) => (
+                  <option value="all">Tất cả {visibleArchiveTopics.length} chủ đề</option>
+                  {visibleArchiveTopics.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {TOPIC_LABELS_SHORT[t.id]}
+                      {TOPIC_LABELS_SHORT[t.id] || `Chủ đề ${t.id}: ${t.shortTitle}`}
                     </option>
                   ))}
                 </select>
@@ -903,18 +941,20 @@ export function DiscoveryAndArchive({
               href={pdfUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-sky-800 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#1d4ed8] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1e40af] whitespace-nowrap shrink-0"
             >
               <ExternalLink className="h-4 w-4" />
-              <span>Mở toàn văn PDF (70 trang)</span>
+              <span>Mở toàn văn PDF Lớp 11 (70 trang)</span>
             </a>
           </div>
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {filteredMaterials.map((mat) => (
+            {filteredMaterials.map((mat) => {
+              const mGrade = mat.grade ?? getTopicGrade(mat.topicId);
+              return (
               <article
                 key={mat.id}
-                className="rounded-2xl border border-sky-100 bg-white/95 overflow-hidden flex flex-col justify-between"
+                className="rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between"
               >
                 {mat.previewImage && !imgErrors[mat.id] ? (
                   <div className="relative">
@@ -937,7 +977,7 @@ export function DiscoveryAndArchive({
                         })
                       }
                       aria-label={`Xem ảnh lớn ${mat.title}`}
-                      className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-900 shadow-sm hover:bg-white cursor-pointer"
+                      className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-900 shadow-sm hover:bg-white cursor-pointer"
                     >
                       <Maximize2 className="h-3 w-3" />
                       <span>Xem ảnh</span>
@@ -950,8 +990,8 @@ export function DiscoveryAndArchive({
                 <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                   <div className="space-y-2">
                     <div className="text-xs text-slate-500">
-                      <span className="font-semibold text-sky-800">
-                        Chủ đề {mat.topicId}
+                      <span className="font-semibold text-[#1d4ed8]">
+                        {GRADE_LABELS[mGrade]} · {TOPIC_LABELS_SHORT[mat.topicId]?.split(':')[0] || `Chủ đề ${mat.topicId}`}
                       </span>
                       <span aria-hidden="true"> · </span>
                       <span>{MATERIAL_TYPE_LABELS[mat.type]}</span>
@@ -981,7 +1021,7 @@ export function DiscoveryAndArchive({
                       <button
                         type="button"
                         onClick={() => onJumpToTopic(mat.topicId)}
-                        className="text-xs font-semibold text-sky-700 hover:text-sky-900 cursor-pointer"
+                        className="text-xs font-semibold text-[#1d4ed8] hover:text-[#0f2847] cursor-pointer"
                       >
                         Đọc bài học liên quan →
                       </button>
@@ -990,7 +1030,7 @@ export function DiscoveryAndArchive({
                           href={mat.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-xs font-semibold text-sky-700 hover:underline"
+                          className="text-xs font-semibold text-[#1d4ed8] hover:underline"
                         >
                           Mở PDF
                         </a>
@@ -999,7 +1039,8 @@ export function DiscoveryAndArchive({
                   </div>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

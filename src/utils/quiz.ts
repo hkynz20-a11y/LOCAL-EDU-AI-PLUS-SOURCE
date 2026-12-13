@@ -2,9 +2,17 @@ import type {
   Achievement,
   ExamAttemptResult,
   ExamConfig,
+  GradeLevel,
   Question,
 } from '../types/edu';
 import { normalizeVietnamese } from './rag';
+
+function inferQuestionGrade(q: Question): GradeLevel {
+  if (q.grade) return q.grade;
+  if (q.topicId >= 100 && q.topicId < 120) return 10;
+  if (q.topicId >= 120) return 12;
+  return 11;
+}
 
 export function shuffleArray<T>(items: T[], rng: () => number = Math.random): T[] {
   const copy = [...items];
@@ -22,6 +30,9 @@ export function buildExamQuestions(
 ): Question[] {
   let pool = bank.filter((q) => q.status === 'approved');
 
+  if (config.grade && config.grade !== 'all') {
+    pool = pool.filter((q) => inferQuestionGrade(q) === config.grade);
+  }
   if (config.topicId && config.topicId > 0) {
     pool = pool.filter((q) => q.topicId === config.topicId);
   }
@@ -148,7 +159,13 @@ export function computeTopicMasteryStats(
   completedLessonIds: string[],
   lessonsByTopic: Record<number, string[]>
 ) {
-  const topicStats = [1, 2, 3, 4, 5, 6].map((topicId) => {
+  const topicIds = Object.keys(lessonsByTopic)
+    .map(Number)
+    .filter((id) => !Number.isNaN(id))
+    .sort((a, b) => a - b);
+  const targetTopicIds = topicIds.length > 0 ? topicIds : [1, 2, 3, 4, 5, 6];
+
+  const topicStats = targetTopicIds.map((topicId) => {
     const topicLessons = lessonsByTopic[topicId] ?? [];
     const doneCount = topicLessons.filter((id) =>
       completedLessonIds.includes(id)
@@ -205,14 +222,14 @@ export function evaluateAchievements(params: {
     {
       id: 'ach-first-lesson',
       title: 'Khởi hành Đất Quảng',
-      description: 'Hoàn thành bài học đầu tiên trong chương trình lớp 11.',
+      description: 'Hoàn thành bài học đầu tiên trong chương trình THPT Đà Nẵng.',
       unlocked: params.completedLessonsCount >= 1,
       progressText: `${Math.min(params.completedLessonsCount, 1)}/1 bài`,
     },
     {
       id: 'ach-all-lessons',
-      title: 'Thông tuệ Sáu Chủ đề',
-      description: 'Hoàn thành toàn bộ bài học của 6 chủ đề chính thức.',
+      title: 'Thông tuệ Đất Quảng',
+      description: 'Hoàn thành toàn bộ bài học trong chương trình GDĐP TP Đà Nẵng.',
       unlocked:
         params.totalLessonsCount > 0 &&
         params.completedLessonsCount >= params.totalLessonsCount,

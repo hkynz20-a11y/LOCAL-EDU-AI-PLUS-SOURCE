@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" font-family="Arial, Helvetica, sans-serif">
+  <rect width="1200" height="720" fill="#f8fafc"/>
+  <rect x="0" y="0" width="1200" height="64" fill="#0f2847"/>
+  <text x="600" y="40" text-anchor="middle" font-size="21" font-weight="700" fill="#ffffff">
+    SƠ ĐỒ CƠ SỞ DỮ LIỆU QUAN HỆ SQLITE (19 BẢNG — CHẾ ĐỘ WAL &amp; FOREIGN KEYS)
+  </text>
+
+  <!-- Group 1: Users & Classes -->
+  <rect x="40" y="92" width="355" height="275" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <rect x="40" y="92" width="355" height="36" rx="12" fill="#1d4ed8"/>
+  <rect x="40" y="114" width="355" height="14" fill="#1d4ed8"/>
+  <text x="217" y="116" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">
+    1. TÀI KHOẢN &amp; LỚP HỌC (4 bảng)
+  </text>
+  <text x="58" y="152" font-size="13" font-weight="700" fill="#0f2847">• roles (id PK, name, description)</text>
+  <text x="70" y="172" font-size="11.5" fill="#475569">3 vai trò: student, teacher, admin</text>
+  <text x="58" y="200" font-size="13" font-weight="700" fill="#0f2847">• classes (id PK, code UK, grade, teacher_id)</text>
+  <text x="70" y="220" font-size="11.5" fill="#475569">Quản lý lớp học theo Khối 10 · 11 · 12</text>
+  <text x="58" y="248" font-size="13" font-weight="700" fill="#0f2847">• users (id PK, email UK, role FK, class_id FK)</text>
+  <text x="70" y="268" font-size="11.5" fill="#475569">password_hash (scrypt), is_demo, approval_status</text>
+  <text x="58" y="296" font-size="13" font-weight="700" fill="#0f2847">• enrollments (id PK, user_id FK, class_id FK)</text>
+  <text x="70" y="316" font-size="11.5" fill="#475569">Liên kết học sinh tham gia nhiều lớp học</text>
+
+  <!-- Group 2: Curriculum & Question Bank -->
+  <rect x="422" y="92" width="356" height="275" rx="12" fill="#ffffff" stroke="#0f2847" stroke-width="2"/>
+  <rect x="422" y="92" width="356" height="36" rx="12" fill="#0f2847"/>
+  <rect x="422" y="114" width="356" height="14" fill="#0f2847"/>
+  <text x="600" y="116" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">
+    2. HỌC LIỆU &amp; NGÂN HÀNG ĐỀ (4 bảng)
+  </text>
+  <text x="440" y="152" font-size="13" font-weight="700" fill="#0f2847">• topics (id PK, grade, title, page_range)</text>
+  <text x="452" y="172" font-size="11.5" fill="#475569">16 chủ đề chính thức (Lớp 10, 11, 12)</text>
+  <text x="440" y="200" font-size="13" font-weight="700" fill="#0f2847">• lessons (id PK, topic_id FK, grade, title)</text>
+  <text x="452" y="220" font-size="11.5" fill="#475569">33 bài học liên kết đúng chủ đề &amp; trang PDF</text>
+  <text x="440" y="248" font-size="13" font-weight="700" fill="#0f2847">• questions (id PK, topic_id FK, type, level)</text>
+  <text x="452" y="268" font-size="11.5" fill="#475569">58+ câu hỏi (status: approved | pending)</text>
+  <text x="440" y="296" font-size="13" font-weight="700" fill="#0f2847">• question_options (id PK, question_id FK)</text>
+  <text x="452" y="316" font-size="11.5" fill="#475569">Danh sách phương án trắc nghiệm theo thứ tự</text>
+
+  <!-- Group 3: Exams & Student Progress -->
+  <rect x="805" y="92" width="355" height="275" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <rect x="805" y="92" width="355" height="36" rx="12" fill="#1d4ed8"/>
+  <rect x="805" y="114" width="355" height="14" fill="#1d4ed8"/>
+  <text x="982" y="116" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">
+    3. KIỂM TRA &amp; TIẾN ĐỘ HỌC TẬP (5 bảng)
+  </text>
+  <text x="823" y="152" font-size="13" font-weight="700" fill="#0f2847">• exams (id PK, title, class_id, question_ids)</text>
+  <text x="835" y="172" font-size="11.5" fill="#475569">Đề kiểm tra giáo viên giao theo lớp</text>
+  <text x="823" y="198" font-size="13" font-weight="700" fill="#0f2847">• exam_attempts (id PK, user_id FK, score)</text>
+  <text x="835" y="218" font-size="11.5" fill="#475569">Lưu bài làm, điểm số và chi tiết đúng/sai</text>
+  <text x="823" y="244" font-size="13" font-weight="700" fill="#0f2847">• learning_progress (user_id FK, lesson_id)</text>
+  <text x="835" y="264" font-size="11.5" fill="#475569">Đánh dấu hoàn thành bài &amp; thời gian học</text>
+  <text x="823" y="290" font-size="13" font-weight="700" fill="#0f2847">• user_notes (user_id FK, lesson_id, content)</text>
+  <text x="823" y="316" font-size="13" font-weight="700" fill="#0f2847">• game_scores (user_id FK, game_id, score)</text>
+  <text x="835" y="336" font-size="11.5" fill="#475569">Ghi nhận thành tích 8 trò chơi tương tác</text>
+
+  <!-- Group 4: AI & Live Classroom -->
+  <rect x="40" y="396" width="680" height="275" rx="12" fill="#ffffff" stroke="#0f2847" stroke-width="2"/>
+  <rect x="40" y="396" width="680" height="36" rx="12" fill="#0f2847"/>
+  <rect x="40" y="418" width="680" height="14" fill="#0f2847"/>
+  <text x="380" y="420" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">
+    4. TRỢ LÝ AI, SOẠN GIẢNG &amp; LỚP HỌC TRỰC TIẾP (5 bảng)
+  </text>
+
+  <text x="62" y="460" font-size="13" font-weight="700" fill="#0f2847">• ai_conversations (id PK, user_id FK, topic_id, role, message, citations_json)</text>
+  <text x="74" y="480" font-size="11.5" fill="#475569">Lưu lịch sử hỏi đáp cùng danh sách trích dẫn trang tài liệu</text>
+
+  <text x="62" y="510" font-size="13" font-weight="700" fill="#0f2847">• ai_usage (id PK, user_id, endpoint, model, status, latency_ms, created_at)</text>
+  <text x="74" y="530" font-size="11.5" fill="#475569">Theo dõi lưu lượng gọi Gemini API, độ trễ và tỷ lệ thành công trong Quản trị</text>
+
+  <text x="62" y="560" font-size="13" font-weight="700" fill="#0f2847">• teaching_activities (id PK, teacher_id FK, activity_type, content_json)</text>
+  <text x="74" y="580" font-size="11.5" fill="#475569">Lưu Giáo án 5512, bộ Slide trình chiếu và hoạt động nhóm giáo viên đã chỉnh sửa</text>
+
+  <text x="62" y="610" font-size="13" font-weight="700" fill="#0f2847">• classroom_sessions (id PK, code UK, teacher_id, mode, options_json, is_active)</text>
+  <text x="62" y="636" font-size="13" font-weight="700" fill="#0f2847">• classroom_responses (id PK, session_id FK, user_id, student_name, response_text)</text>
+
+  <!-- Group 5: System Settings & Backup -->
+  <rect x="748" y="396" width="412" height="275" rx="12" fill="#fefce8" stroke="#eab308" stroke-width="2"/>
+  <rect x="748" y="396" width="412" height="36" rx="12" fill="#ca8a04"/>
+  <rect x="748" y="418" width="412" height="14" fill="#ca8a04"/>
+  <text x="954" y="420" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">
+    5. CẤU HÌNH HỆ THỐNG &amp; SAO LƯU (1 bảng)
+  </text>
+
+  <text x="768" y="460" font-size="13" font-weight="700" fill="#0f2847">• system_settings (key PK, value, updated_at)</text>
+  <text x="780" y="484" font-size="12" fill="#475569">- ai_model: mô hình Gemini mặc định</text>
+  <text x="780" y="506" font-size="12" fill="#475569">- ai_rate_limit_per_min: giới hạn tốc độ AI</text>
+  <text x="780" y="528" font-size="12" fill="#475569">- teacher_invite_code: mã mời Giáo viên</text>
+  <text x="780" y="550" font-size="12" fill="#475569">- footer_contact &amp; data_policy</text>
+
+  <rect x="768" y="576" width="372" height="72" rx="8" fill="#ffffff" stroke="#fde68a" stroke-width="1.5"/>
+  <text x="954" y="602" text-anchor="middle" font-size="13" font-weight="700" fill="#0f2847">Cơ chế Toàn vẹn &amp; Sao lưu JSON</text>
+  <text x="954" y="624" text-anchor="middle" font-size="11.5" fill="#475569">Bật WAL mode + CASCADE khi xoá bản ghi phụ thuộc</text>
+  <text x="954" y="640" text-anchor="middle" font-size="11.5" fill="#1d4ed8">Xuất tệp JSON không chứa password_hash</text>
+</svg>

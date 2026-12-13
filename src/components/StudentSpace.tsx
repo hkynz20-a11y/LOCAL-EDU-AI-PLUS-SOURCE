@@ -16,9 +16,11 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { Lesson, MindmapNode, Topic, User } from '../types/edu';
+import { getTopicGrade } from '../data/curriculum';
+import type { GradeLevel, Lesson, MindmapNode, Topic, User } from '../types/edu';
 import {
   apiRequest,
+  GRADE_LABELS,
   type AppView,
   type ClassroomSession,
   type StudentDashboardResponse,
@@ -29,6 +31,8 @@ interface StudentSpaceProps {
   topics: Topic[];
   pdfUrl: string;
   user: User | null;
+  selectedGrade: GradeLevel;
+  onSelectGrade: (grade: GradeLevel) => void;
   selectedTopicId: number;
   selectedLessonId: string | null;
   onSelectLesson: (topicId: number, lessonId: string) => void;
@@ -44,13 +48,13 @@ type LessonInnerTab = 'content' | 'summary' | 'mindmap' | 'flashcards' | 'notes'
 
 function MindmapTree({ node, depth = 0 }: { node: MindmapNode; depth?: number }) {
   return (
-    <div className={depth > 0 ? 'ml-5 mt-2 border-t border-sky-100 pt-2' : ''}>
+    <div className={depth > 0 ? 'ml-5 mt-2 border-t border-slate-200 pt-2' : ''}>
       <div
         className={`rounded-xl px-3.5 py-2 text-sm ${
           depth === 0
-            ? 'bg-sky-700 text-white font-display font-bold'
+            ? 'bg-[#0f2847] text-white font-display font-bold'
             : depth === 1
-            ? 'bg-sky-50 text-sky-900 font-semibold border border-sky-200'
+            ? 'bg-slate-100 text-[#0f2847] font-semibold border border-slate-200'
             : 'bg-white text-slate-700 border border-slate-200'
         }`}
       >
@@ -71,6 +75,8 @@ export function StudentSpace({
   topics,
   pdfUrl,
   user,
+  selectedGrade,
+  onSelectGrade,
   selectedTopicId,
   selectedLessonId,
   onSelectLesson,
@@ -82,6 +88,7 @@ export function StudentSpace({
 }: StudentSpaceProps) {
   const [subTab, setSubTab] = useState<StudentSubTab>('learn');
   const [innerTab, setInnerTab] = useState<LessonInnerTab>('content');
+  const [profileGradeFilter, setProfileGradeFilter] = useState<GradeLevel | 'all'>('all');
   const [guestCompletedIds, setGuestCompletedIds] = useState<string[]>([]);
   const [noteInput, setNoteInput] = useState('');
   const [noteStatus, setNoteStatus] = useState<string | null>(null);
@@ -95,31 +102,52 @@ export function StudentSpace({
   const [classReply, setClassReply] = useState('');
   const [classMsg, setClassMsg] = useState<string | null>(null);
 
+  const visibleTopics = useMemo(
+    () => topics.filter((t) => (t.grade ?? getTopicGrade(t.id)) === selectedGrade),
+    [topics, selectedGrade]
+  );
+
+  const gradeLessons = useMemo(
+    () => visibleTopics.flatMap((t) => t.lessons),
+    [visibleTopics]
+  );
+
   const allLessons = useMemo(
     () => topics.flatMap((t) => t.lessons),
     [topics]
   );
 
   const currentTopic = useMemo(
-    () => topics.find((t) => t.id === selectedTopicId) ?? topics[0],
-    [topics, selectedTopicId]
+    () => visibleTopics.find((t) => t.id === selectedTopicId) ?? visibleTopics[0],
+    [visibleTopics, selectedTopicId]
   );
 
   const currentLesson: Lesson | undefined = useMemo(() => {
     if (!currentTopic) return undefined;
     if (selectedLessonId) {
-      const exact = allLessons.find((l) => l.id === selectedLessonId);
-      if (exact) return exact;
+      const exact = currentTopic.lessons.find((l) => l.id === selectedLessonId)
+        ?? gradeLessons.find((l) => l.id === selectedLessonId);
+      if (exact && (exact.grade ?? getTopicGrade(exact.topicId)) === selectedGrade) {
+        return exact;
+      }
     }
     return currentTopic.lessons[0];
-  }, [allLessons, currentTopic, selectedLessonId]);
+  }, [currentTopic, gradeLessons, selectedGrade, selectedLessonId]);
 
   const currentLessonIdx = currentLesson
-    ? allLessons.findIndex((l) => l.id === currentLesson.id)
+    ? Math.max(0, gradeLessons.findIndex((l) => l.id === currentLesson.id))
     : 0;
 
   const completedIds = user && dashboard ? dashboard.completedLessonIds : guestCompletedIds;
   const completedSet = new Set(completedIds);
+
+  const handleSwitchGrade = (grade: GradeLevel) => {
+    onSelectGrade(grade);
+    const firstTopic = topics.find((t) => (t.grade ?? getTopicGrade(t.id)) === grade);
+    if (firstTopic) {
+      onSelectLesson(firstTopic.id, firstTopic.lessons[0]?.id || '');
+    }
+  };
 
   useEffect(() => {
     setCardIndex(0);
@@ -260,43 +288,45 @@ export function StudentSpace({
     return computeTopicMasteryStats(dashboard?.attempts ?? [], completedIds, map);
   }, [topics, completedIds, dashboard?.attempts]);
 
+  const gradeCompletedCount = gradeLessons.filter((l) => completedSet.has(l.id)).length;
   const progressPct =
     allLessons.length > 0
       ? Math.round((completedIds.length / allLessons.length) * 100)
       : 0;
+  const isGrade11 = selectedGrade === 11;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
       {/* Workspace Header Bar */}
-      <div className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="edu-panel rounded-2xl p-4 sm:p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-            Không gian Học tập · Lớp 11 Đà Nẵng
+            Không gian Học tập · {GRADE_LABELS[selectedGrade]} Đà Nẵng
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5 tabular-nums">
-            Tiến độ hoàn thành: {completedIds.length}/{allLessons.length} bài học ({progressPct}%)
+            Tiến độ {GRADE_LABELS[selectedGrade]}: {gradeCompletedCount}/{gradeLessons.length} bài · Toàn THPT: {completedIds.length}/{allLessons.length} bài ({progressPct}%)
             {!user ? ' · Đăng nhập để lưu tiến độ và ghi chú lâu dài' : ''}
           </p>
         </div>
 
-        <div className="flex flex-nowrap overflow-x-auto items-center gap-1 bg-sky-50/90 p-1 rounded-xl border border-sky-100 shrink-0">
+        <div className="flex flex-nowrap overflow-x-auto items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
           <button
             type="button"
             onClick={() => setSubTab('learn')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'learn'
-                ? 'bg-white text-sky-900 shadow-sm'
+                ? 'bg-white text-[#0f2847] shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Học liệu 6 chủ đề
+            Học liệu ({visibleTopics.length} CĐ)
           </button>
           <button
             type="button"
             onClick={() => setSubTab('profile')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'profile'
-                ? 'bg-white text-sky-900 shadow-sm'
+                ? 'bg-white text-[#0f2847] shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -307,7 +337,7 @@ export function StudentSpace({
             onClick={() => setSubTab('classroom')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'classroom'
-                ? 'bg-white text-sky-900 shadow-sm'
+                ? 'bg-white text-[#0f2847] shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -316,14 +346,14 @@ export function StudentSpace({
           <button
             type="button"
             onClick={() => onNavigate('games')}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-sky-800 hover:bg-white/70 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#1d4ed8] hover:bg-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             8 Trò chơi
           </button>
           <button
             type="button"
             onClick={() => onNavigate('assessment')}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-sky-800 hover:bg-white/70 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#1d4ed8] hover:bg-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             Kiểm tra
           </button>
@@ -332,33 +362,56 @@ export function StudentSpace({
 
       {subTab === 'learn' && currentTopic && currentLesson && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left TOC across 6 official topics */}
+          {/* Left TOC across topics of selected grade */}
           <aside className="lg:col-span-4 space-y-3">
-            <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+              {/* Grade Switcher Tabs */}
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200" role="tablist" aria-label="Chọn khối lớp học liệu">
+                {([10, 11, 12] as GradeLevel[]).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedGrade === g}
+                    onClick={() => handleSwitchGrade(g)}
+                    className={`rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                      selectedGrade === g
+                        ? 'bg-[#0f2847] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-[#0f2847]'
+                    }`}
+                  >
+                    Lớp {g}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-sm font-bold text-slate-900">
-                  Mục lục 6 chủ đề chính thức
+                  Mục lục Lớp {selectedGrade} ({visibleTopics.length} chủ đề)
                 </h2>
-                <a
-                  href={pdfUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-900"
-                >
-                  <span>PDF gốc</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                {isGrade11 && (
+                  <a
+                    href={pdfUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1d4ed8] hover:text-[#0f2847] shrink-0"
+                  >
+                    <span>PDF gốc L11</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
               </div>
 
               <div className="space-y-3 max-h-[680px] overflow-y-auto pr-1">
-                {topics.map((topic) => {
+                {visibleTopics.map((topic, idx) => {
                   const isTopicSelected = topic.id === currentTopic.id;
+                  const topicOrder = isGrade11 ? topic.id : idx + 1;
                   return (
                     <div
                       key={topic.id}
                       className={`rounded-xl border p-3 transition-colors ${
                         isTopicSelected
-                          ? 'border-sky-300 bg-sky-50/60'
+                          ? 'border-[#1d4ed8] bg-slate-50'
                           : 'border-slate-100 bg-white'
                       }`}
                     >
@@ -369,8 +422,8 @@ export function StudentSpace({
                         }
                         className="w-full text-left cursor-pointer"
                       >
-                        <div className="text-xs font-semibold text-sky-800">
-                          Chủ đề {topic.id} · Trang {topic.docPageRange}
+                        <div className="text-xs font-semibold text-[#1d4ed8]">
+                          Chủ đề {topicOrder} ({GRADE_LABELS[selectedGrade]}) · Trang {topic.docPageRange}
                         </div>
                         <div className="text-sm font-bold text-slate-900 mt-0.5 leading-snug">
                           {topic.title}
@@ -388,14 +441,14 @@ export function StudentSpace({
                               onClick={() => onSelectLesson(topic.id, lesson.id)}
                               className={`w-full flex items-start gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
                                 isCurrent
-                                  ? 'bg-sky-700 text-white font-semibold'
-                                  : 'text-slate-700 hover:bg-sky-50'
+                                  ? 'bg-[#0f2847] text-white font-semibold'
+                                  : 'text-slate-700 hover:bg-slate-100'
                               }`}
                             >
                               <CheckCircle2
                                 className={`h-3.5 w-3.5 mt-0.5 shrink-0 ${
                                   isCurrent
-                                    ? 'text-sky-200'
+                                    ? 'text-blue-200'
                                     : isDone
                                     ? 'text-emerald-600'
                                     : 'text-slate-300'
@@ -417,18 +470,20 @@ export function StudentSpace({
 
           {/* Main Lesson Content Reader */}
           <main className="lg:col-span-8 space-y-5">
-            <article className="rounded-2xl border border-sky-100 bg-white/95 p-5 sm:p-7 space-y-6 shadow-sm">
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 space-y-6 shadow-sm">
               {/* Lesson Header */}
               <div className="space-y-3 border-b border-slate-100 pb-5">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                  <span className="font-semibold text-sky-800">
-                    Chủ đề {currentTopic.id}
+                  <span className="font-semibold text-[#1d4ed8]">
+                    {GRADE_LABELS[selectedGrade]} · {currentTopic.code}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>{currentLesson.code}</span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
-                    Trang tài liệu {currentLesson.docPageRange} (PDF {currentLesson.pdfPageRange})
+                    {isGrade11
+                      ? `Trang tài liệu ${currentLesson.docPageRange} (PDF ${currentLesson.pdfPageRange})`
+                      : `Tài liệu Lớp ${selectedGrade} · Trang ${currentLesson.docPageRange}`}
                   </span>
                 </div>
 
@@ -443,7 +498,7 @@ export function StudentSpace({
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       completedSet.has(currentLesson.id)
                         ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'bg-sky-700 text-white hover:bg-sky-800'
+                        : 'bg-[#0f2847] text-white hover:bg-[#1d4ed8]'
                     }`}
                   >
                     <CheckCircle2 className="h-4 w-4" />
@@ -459,10 +514,10 @@ export function StudentSpace({
                     onClick={() =>
                       onAskAiContext(
                         currentTopic.id,
-                        `Hãy giải thích trọng tâm bài "${currentLesson.title}" (trang ${currentLesson.docPageRange}) và liên hệ thực tiễn Đà Nẵng.`
+                        `Hãy giải thích trọng tâm bài "${currentLesson.title}" (${GRADE_LABELS[selectedGrade]}, trang ${currentLesson.docPageRange}) và liên hệ thực tiễn Đà Nẵng.`
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50/80 px-3.5 py-2 text-xs font-semibold text-sky-900 hover:bg-sky-100 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#0f2847] hover:bg-blue-50 cursor-pointer"
                   >
                     <MessageSquare className="h-4 w-4" />
                     <span>Hỏi LOCAL AI bài này</span>
@@ -476,7 +531,7 @@ export function StudentSpace({
                     {isSpeaking ? (
                       <VolumeX className="h-4 w-4 text-red-600" />
                     ) : (
-                      <Volume2 className="h-4 w-4 text-sky-700" />
+                      <Volume2 className="h-4 w-4 text-[#1d4ed8]" />
                     )}
                     <span>{isSpeaking ? 'Dừng đọc' : 'Đọc to bài học'}</span>
                   </button>
@@ -484,8 +539,8 @@ export function StudentSpace({
               </div>
 
               {/* Objectives */}
-              <div className="rounded-xl bg-sky-50/70 border border-sky-100 p-4 space-y-2">
-                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-sky-900">
+              <div className="rounded-xl edu-callout-yellow p-4 space-y-2">
+                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[#0f2847]">
                   Mục tiêu bài học
                 </h3>
                 <ul className="list-disc pl-5 space-y-1 text-sm text-slate-700">
@@ -513,7 +568,7 @@ export function StudentSpace({
                       onClick={() => setInnerTab(t.id)}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                         innerTab === t.id
-                          ? 'bg-sky-700 text-white'
+                          ? 'bg-[#0f2847] text-white'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
@@ -536,8 +591,10 @@ export function StudentSpace({
                         <h3 className="font-display text-base sm:text-lg font-bold text-slate-900">
                           {section.heading}
                         </h3>
-                        <span className="text-xs font-medium text-sky-800 tabular-nums">
-                          Trang {section.docPage} · PDF {section.pdfPage}
+                        <span className="text-xs font-medium text-[#1d4ed8] tabular-nums">
+                          {isGrade11
+                            ? `Trang ${section.docPage} · PDF ${section.pdfPage}`
+                            : `Lớp ${selectedGrade} · Trang ${section.docPage}`}
                         </span>
                       </div>
 
@@ -548,7 +605,7 @@ export function StudentSpace({
                       </div>
 
                       {section.quote && (
-                        <blockquote className="rounded-xl border border-sky-200 bg-sky-50/50 p-3.5 text-sm italic text-slate-800">
+                        <blockquote className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm italic text-slate-800">
                           “{section.quote}”
                         </blockquote>
                       )}
@@ -582,8 +639,8 @@ export function StudentSpace({
 
               {innerTab === 'summary' && (
                 <div className="space-y-5">
-                  <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-5 space-y-2">
-                    <h3 className="font-display text-sm font-bold text-sky-900">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-2">
+                    <h3 className="font-display text-sm font-bold text-[#0f2847]">
                       Tóm tắt kiến thức cốt lõi
                     </h3>
                     <p className="text-sm leading-relaxed text-slate-700">
@@ -612,7 +669,7 @@ export function StudentSpace({
               )}
 
               {innerTab === 'mindmap' && (
-                <div className="rounded-xl border border-sky-100 bg-sky-50/30 p-5 space-y-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-3">
                   <h3 className="font-display text-sm font-bold text-slate-900">
                     Sơ đồ tư duy hệ thống hoá bài học
                   </h3>
@@ -635,9 +692,9 @@ export function StudentSpace({
                       <button
                         type="button"
                         onClick={() => setCardFlipped((prev) => !prev)}
-                        className="w-full min-h-[190px] rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-6 text-center shadow-sm hover:border-sky-400 transition-all cursor-pointer flex flex-col items-center justify-center gap-3"
+                        className="w-full min-h-[190px] rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-6 text-center shadow-sm hover:border-[#1d4ed8] transition-all cursor-pointer flex flex-col items-center justify-center gap-3"
                       >
-                        <span className="text-xs font-semibold text-sky-700">
+                        <span className="text-xs font-semibold text-[#1d4ed8]">
                           {cardFlipped ? 'Mặt sau · Đáp án / Giải thích' : 'Mặt trước · Nhấn để lật thẻ'}
                         </span>
                         <p className="font-display text-base sm:text-lg font-bold text-slate-900 max-w-lg">
@@ -667,7 +724,7 @@ export function StudentSpace({
                               (i + 1) % currentLesson.flashcards.length
                             );
                           }}
-                          className="rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                          className="rounded-lg bg-[#1d4ed8] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
                         >
                           Thẻ tiếp theo →
                         </button>
@@ -696,11 +753,11 @@ export function StudentSpace({
                       value={noteInput}
                       onChange={(e) => setNoteInput(e.target.value)}
                       placeholder="Ghi lại ý chính, mốc thời gian hoặc câu hỏi cần trao đổi trên lớp..."
-                      className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                      className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-blue-100"
                     />
                     <div className="flex items-center justify-between gap-3">
                       {noteStatus ? (
-                        <span className="text-xs text-sky-800">{noteStatus}</span>
+                        <span className="text-xs text-[#1d4ed8]">{noteStatus}</span>
                       ) : (
                         <span className="text-xs text-slate-500">
                           {user ? `Lưu cho ${user.fullName}` : 'Đăng nhập để lưu vào tài khoản'}
@@ -708,7 +765,7 @@ export function StudentSpace({
                       )}
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#1d4ed8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>Lưu ghi chú</span>
@@ -768,7 +825,7 @@ export function StudentSpace({
                         <button
                           type="button"
                           onClick={() => onAskAiContext(currentTopic.id, q)}
-                          className="shrink-0 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-50 cursor-pointer"
+                          className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#1d4ed8] hover:bg-slate-100 cursor-pointer"
                         >
                           Gợi ý từ LOCAL AI
                         </button>
@@ -784,7 +841,7 @@ export function StudentSpace({
                   type="button"
                   disabled={currentLessonIdx <= 0}
                   onClick={() => {
-                    const prev = allLessons[currentLessonIdx - 1];
+                    const prev = gradeLessons[currentLessonIdx - 1];
                     if (prev) onSelectLesson(prev.topicId, prev.id);
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
@@ -793,16 +850,16 @@ export function StudentSpace({
                   <span>Bài trước</span>
                 </button>
                 <span className="text-xs text-slate-500 tabular-nums">
-                  Bài {currentLessonIdx + 1} / {allLessons.length}
+                  {GRADE_LABELS[selectedGrade]} · Bài {currentLessonIdx + 1} / {gradeLessons.length}
                 </span>
                 <button
                   type="button"
-                  disabled={currentLessonIdx >= allLessons.length - 1}
+                  disabled={currentLessonIdx >= gradeLessons.length - 1}
                   onClick={() => {
-                    const next = allLessons[currentLessonIdx + 1];
+                    const next = gradeLessons[currentLessonIdx + 1];
                     if (next) onSelectLesson(next.topicId, next.id);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-40 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1d4ed8] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1e40af] disabled:opacity-40 cursor-pointer"
                 >
                   <span>Bài tiếp theo</span>
                   <ChevronRight className="h-4 w-4" />
@@ -816,7 +873,7 @@ export function StudentSpace({
       {subTab === 'profile' && (
         <div className="space-y-6">
           {!user ? (
-            <div className="glass-panel rounded-2xl p-8 text-center space-y-4">
+            <div className="edu-panel rounded-2xl p-8 text-center space-y-4">
               <h2 className="font-display text-lg font-bold text-slate-900">
                 Đăng nhập để theo dõi hồ sơ học tập & thành tích
               </h2>
@@ -826,7 +883,7 @@ export function StudentSpace({
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="rounded-xl bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                className="rounded-xl bg-[#1d4ed8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
               >
                 Đăng nhập hoặc dùng tài khoản [DEMO]
               </button>
@@ -834,52 +891,77 @@ export function StudentSpace({
           ) : (
             <>
               {/* Mastery per topic */}
-              <div className="rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-4">
-                <h2 className="font-display text-lg font-bold text-slate-900">
-                  Mức độ hoàn thành theo 6 chủ đề
-                </h2>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {topicStats.map((st) => {
-                    const topic = topics.find((t) => t.id === st.topicId);
-                    return (
-                      <div
-                        key={st.topicId}
-                        className="rounded-xl border border-slate-200 p-4 space-y-2"
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <h2 className="font-display text-lg font-bold text-slate-900">
+                    Mức độ hoàn thành theo {topics.length} chủ đề (Lớp 10 · 11 · 12)
+                  </h2>
+                  <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200">
+                    {(['all', 10, 11, 12] as const).map((g) => (
+                      <button
+                        key={String(g)}
+                        type="button"
+                        onClick={() => setProfileGradeFilter(g)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                          profileGradeFilter === g
+                            ? 'bg-white text-[#0f2847] shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-slate-900">
-                            Chủ đề {st.topicId}: {topic?.shortTitle}
-                          </span>
-                          <span className="font-mono-data text-xs font-semibold text-sky-800 tabular-nums">
-                            {st.completionPct}%
-                          </span>
+                        {g === 'all' ? 'Tất cả 3 khối' : `Lớp ${g}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {topicStats
+                    .filter((st) =>
+                      profileGradeFilter === 'all'
+                        ? true
+                        : getTopicGrade(st.topicId) === profileGradeFilter
+                    )
+                    .map((st) => {
+                      const topic = topics.find((t) => t.id === st.topicId);
+                      const tGrade = topic?.grade ?? getTopicGrade(st.topicId);
+                      return (
+                        <div
+                          key={st.topicId}
+                          className="rounded-xl border border-slate-200 p-4 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-slate-900">
+                              Lớp {tGrade} · {topic?.code || `CĐ ${st.topicId}`}: {topic?.shortTitle}
+                            </span>
+                            <span className="font-mono-data text-xs font-semibold text-[#1d4ed8] tabular-nums shrink-0">
+                              {st.completionPct}%
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#1d4ed8] transition-all"
+                              style={{ width: `${st.completionPct}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums">
+                            <span>
+                              {st.completedLessons}/{st.totalLessons} bài học
+                            </span>
+                            <span>
+                              Tỉ lệ đúng câu hỏi:{' '}
+                              {st.avgAccuracy !== null ? `${st.avgAccuracy}%` : 'Chưa làm'}
+                            </span>
+                          </div>
                         </div>
-                        <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-sky-600 transition-all"
-                            style={{ width: `${st.completionPct}%` }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums">
-                          <span>
-                            {st.completedLessons}/{st.totalLessons} bài học
-                          </span>
-                          <span>
-                            Tỉ lệ đúng câu hỏi:{' '}
-                            {st.avgAccuracy !== null ? `${st.avgAccuracy}%` : 'Chưa làm'}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               </div>
 
               {/* Achievements & Exam History */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
                   <div className="flex items-center gap-2">
-                    <Award className="h-5 w-5 text-sky-700" />
+                    <Award className="h-5 w-5 text-[#1d4ed8]" />
                     <h2 className="font-display text-lg font-bold text-slate-900">
                       Thành tích học tập
                     </h2>
@@ -912,7 +994,7 @@ export function StudentSpace({
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
                   <h2 className="font-display text-lg font-bold text-slate-900">
                     Lịch sử kiểm tra & Trò chơi
                   </h2>
@@ -934,7 +1016,7 @@ export function StudentSpace({
                               {new Date(att.submittedAt).toLocaleString('vi-VN')}
                             </p>
                           </div>
-                          <span className="font-mono-data font-bold text-sky-800 tabular-nums">
+                          <span className="font-mono-data font-bold text-[#1d4ed8] tabular-nums">
                             {att.score}/10
                           </span>
                         </div>
@@ -942,7 +1024,7 @@ export function StudentSpace({
                       {(dashboard?.gameScores ?? []).map((gs) => (
                         <div
                           key={gs.id}
-                          className="flex items-center justify-between rounded-xl border border-sky-100 bg-sky-50/40 p-3 text-sm"
+                          className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
                         >
                           <div>
                             <p className="font-semibold text-slate-900">{gs.gameName}</p>
@@ -950,7 +1032,7 @@ export function StudentSpace({
                               Trò chơi · {new Date(gs.playedAt).toLocaleString('vi-VN')}
                             </p>
                           </div>
-                          <span className="font-mono-data font-bold text-sky-800 tabular-nums">
+                          <span className="font-mono-data font-bold text-[#1d4ed8] tabular-nums">
                             {gs.score}/{gs.maxScore}
                           </span>
                         </div>
@@ -966,7 +1048,7 @@ export function StudentSpace({
 
       {subTab === 'classroom' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-5 rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-4">
+          <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
             <h2 className="font-display text-lg font-bold text-slate-900">
               Tham gia tương tác lớp học
             </h2>
@@ -1000,11 +1082,11 @@ export function StudentSpace({
                 />
               </div>
               {classMsg && (
-                <p className="text-xs font-medium text-sky-800">{classMsg}</p>
+                <p className="text-xs font-medium text-[#1d4ed8]">{classMsg}</p>
               )}
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#1d4ed8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>Gửi phản hồi</span>
@@ -1012,7 +1094,7 @@ export function StudentSpace({
             </form>
           </div>
 
-          <div className="lg:col-span-7 rounded-2xl border border-sky-100 bg-white/95 p-6 space-y-4">
+          <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
             <h2 className="font-display text-lg font-bold text-slate-900">
               Các phiên tương tác đang mở
             </h2>
@@ -1026,7 +1108,7 @@ export function StudentSpace({
                     <button
                       type="button"
                       onClick={() => setClassCodeInput(s.code)}
-                      className="font-mono-data rounded-md bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                      className="font-mono-data rounded-md bg-slate-100 px-2.5 py-1 text-xs font-bold text-[#1d4ed8] hover:bg-blue-50 cursor-pointer"
                     >
                       Mã: {s.code}
                     </button>
@@ -1042,7 +1124,7 @@ export function StudentSpace({
                             setClassCodeInput(s.code);
                             setClassReply(opt);
                           }}
-                          className="rounded-lg border border-sky-200 bg-white px-3 py-1 text-xs font-medium text-sky-900 hover:bg-sky-50 cursor-pointer"
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-[#0f2847] hover:bg-slate-100 cursor-pointer"
                         >
                           {opt}
                         </button>

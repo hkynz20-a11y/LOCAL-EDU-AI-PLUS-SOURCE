@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { OFFICIAL_TOPICS } from '../src/data/curriculum';
+import { ALL_TOPICS, getTopicGrade } from '../src/data/curriculum';
 import { OFFICIAL_QUESTION_BANK } from '../src/data/questionBank';
 import { hashPassword } from './auth';
 
@@ -16,6 +16,13 @@ export const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+function ensureColumn(table: string, column: string, defSql: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${defSql}`);
+  }
+}
+
 export function initDatabase() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS roles (
@@ -29,6 +36,7 @@ export function initDatabase() {
       code TEXT UNIQUE NOT NULL,
       name TEXT NOT NULL,
       school_name TEXT NOT NULL,
+      grade INTEGER NOT NULL DEFAULT 11,
       teacher_id TEXT,
       created_at TEXT NOT NULL
     );
@@ -41,6 +49,7 @@ export function initDatabase() {
       role TEXT NOT NULL CHECK (role IN ('student', 'teacher', 'admin')),
       class_id TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0,
+      approval_status TEXT NOT NULL DEFAULT 'active' CHECK (approval_status IN ('active', 'pending')),
       created_at TEXT NOT NULL,
       FOREIGN KEY (role) REFERENCES roles(id),
       FOREIGN KEY (class_id) REFERENCES classes(id)
@@ -59,6 +68,7 @@ export function initDatabase() {
     CREATE TABLE IF NOT EXISTS topics (
       id INTEGER PRIMARY KEY,
       code TEXT NOT NULL,
+      grade INTEGER NOT NULL DEFAULT 11,
       title TEXT NOT NULL,
       short_title TEXT NOT NULL,
       description TEXT NOT NULL,
@@ -69,6 +79,7 @@ export function initDatabase() {
     CREATE TABLE IF NOT EXISTS lessons (
       id TEXT PRIMARY KEY,
       topic_id INTEGER NOT NULL,
+      grade INTEGER NOT NULL DEFAULT 11,
       code TEXT NOT NULL,
       title TEXT NOT NULL,
       doc_page_range TEXT NOT NULL,
@@ -80,6 +91,7 @@ export function initDatabase() {
       id TEXT PRIMARY KEY,
       topic_id INTEGER NOT NULL,
       lesson_id TEXT,
+      grade INTEGER NOT NULL DEFAULT 11,
       type TEXT NOT NULL,
       level TEXT NOT NULL,
       prompt TEXT NOT NULL,
@@ -227,24 +239,32 @@ export function initDatabase() {
     );
   `);
 
+  // Safe schema migrations for existing SQLite databases
+  ensureColumn('classes', 'grade', 'INTEGER NOT NULL DEFAULT 11');
+  ensureColumn('topics', 'grade', 'INTEGER NOT NULL DEFAULT 11');
+  ensureColumn('lessons', 'grade', 'INTEGER NOT NULL DEFAULT 11');
+  ensureColumn('questions', 'grade', 'INTEGER NOT NULL DEFAULT 11');
+  ensureColumn('users', 'approval_status', "TEXT NOT NULL DEFAULT 'active'");
+
   const now = new Date().toISOString();
 
   // Seed roles
   const insertRole = db.prepare(
-    'INSERT OR IGNORE INTO roles (id, name, description) VALUES (?, ?, ?)'
+    `INSERT INTO roles (id, name, description) VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET description = excluded.description`
   );
-  insertRole.run('student', 'Học sinh THPT', 'Học tập 6 chủ đề, làm bài kiểm tra, dùng LOCAL AI');
-  insertRole.run('teacher', 'Giáo viên THPT', 'Soạn giáo án AI, tạo slide, ra đề, quản lí lớp học');
+  insertRole.run('student', 'Học sinh THPT', 'Học tập chương trình GDĐP Lớp 10–11–12, làm bài kiểm tra, dùng LOCAL AI');
+  insertRole.run('teacher', 'Giáo viên THPT', 'Soạn giáo án AI, tạo slide, ra đề, quản lí lớp học THPT');
   insertRole.run('admin', 'Quản trị viên', 'Quản lí người dùng, học liệu, cấu hình AI, sao lưu');
 
-  // Seed classes
-  db.prepare(
-    'INSERT OR IGNORE INTO classes (id, code, name, school_name, teacher_id, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run('CLS-11A1', 'GD11-A1', 'Lớp 11A1', 'Trường THPT Bắc Trà My', 'USR-TEACHER-DEMO', now);
-
-  db.prepare(
-    'INSERT OR IGNORE INTO classes (id, code, name, school_name, teacher_id, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run('CLS-11A2', 'GD11-A2', 'Lớp 11A2', 'Trường THPT Thái Phiên', 'USR-TEACHER-DEMO', now);
+  // Seed classes across Grade 10, 11, 12
+  const insertClass = db.prepare(
+    'INSERT OR IGNORE INTO classes (id, code, name, school_name, grade, teacher_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  );
+  insertClass.run('CLS-10A1', 'GD10-A1', 'Lớp 10A1', 'Trường THPT Bắc Trà My', 10, 'USR-TEACHER-DEMO', now);
+  insertClass.run('CLS-11A1', 'GD11-A1', 'Lớp 11A1', 'Trường THPT Bắc Trà My', 11, 'USR-TEACHER-DEMO', now);
+  insertClass.run('CLS-11A2', 'GD11-A2', 'Lớp 11A2', 'Trường THPT Thái Phiên', 11, 'USR-TEACHER-DEMO', now);
+  insertClass.run('CLS-12A1', 'GD12-A1', 'Lớp 12A1', 'Trường THPT Lê Hồng Phong', 12, 'USR-TEACHER-DEMO', now);
 
   // Seed DEMO Student & Teacher accounts (clearly labeled DEMO, never hardcoded admin)
   const insertUser = db.prepare(
@@ -288,25 +308,33 @@ export function initDatabase() {
   insertEnroll.run('ENR-1', 'USR-STUDENT-DEMO', 'CLS-11A1', now);
   insertEnroll.run('ENR-2', 'USR-STUDENT-DEMO-2', 'CLS-11A1', now);
 
-  // Sync 6 official topics & lessons
+  // Sync all 16 official topics & lessons across Grades 10, 11, 12
   const upsertTopic = db.prepare(`
-    INSERT INTO topics (id, code, title, short_title, description, doc_page_range, pdf_page_range)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO topics (id, code, grade, title, short_title, description, doc_page_range, pdf_page_range)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
+      grade = excluded.grade,
       title = excluded.title,
       short_title = excluded.short_title,
-      description = excluded.description
+      description = excluded.description,
+      doc_page_range = excluded.doc_page_range,
+      pdf_page_range = excluded.pdf_page_range
   `);
   const upsertLesson = db.prepare(`
-    INSERT INTO lessons (id, topic_id, code, title, doc_page_range, pdf_page_range)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO lessons (id, topic_id, grade, code, title, doc_page_range, pdf_page_range)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
-      title = excluded.title
+      grade = excluded.grade,
+      title = excluded.title,
+      doc_page_range = excluded.doc_page_range,
+      pdf_page_range = excluded.pdf_page_range
   `);
-  for (const t of OFFICIAL_TOPICS) {
+  for (const t of ALL_TOPICS) {
+    const tGrade = t.grade ?? getTopicGrade(t.id);
     upsertTopic.run(
       t.id,
       t.code,
+      tGrade,
       t.title,
       t.shortTitle,
       t.description,
@@ -314,46 +342,51 @@ export function initDatabase() {
       t.pdfPageRange
     );
     for (const l of t.lessons) {
-      upsertLesson.run(l.id, t.id, l.code, l.title, l.docPageRange, l.pdfPageRange);
+      upsertLesson.run(l.id, t.id, l.grade ?? tGrade, l.code, l.title, l.docPageRange, l.pdfPageRange);
     }
   }
 
-  // Seed Question Bank if empty
-  const qCountRow = db.prepare('SELECT COUNT(*) as count FROM questions').get() as {
-    count: number;
-  };
-  if (qCountRow.count === 0) {
-    const insQ = db.prepare(`
-      INSERT INTO questions (id, topic_id, lesson_id, type, level, prompt, correct_answer, explanation, doc_page, pdf_page, status, is_ai_generated, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    const insOpt = db.prepare(
-      'INSERT INTO question_options (question_id, option_text, sort_order) VALUES (?, ?, ?)'
+  // Upsert seeded Question Bank safely (allows new Grade 10 & 12 items to seed into existing DB)
+  const insQ = db.prepare(`
+    INSERT OR IGNORE INTO questions (id, topic_id, lesson_id, grade, type, level, prompt, correct_answer, explanation, doc_page, pdf_page, status, is_ai_generated, created_by, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const checkOpts = db.prepare('SELECT COUNT(*) as cnt FROM question_options WHERE question_id = ?');
+  const insOpt = db.prepare(
+    'INSERT INTO question_options (question_id, option_text, sort_order) VALUES (?, ?, ?)'
+  );
+  for (const q of OFFICIAL_QUESTION_BANK) {
+    const qGrade = q.grade ?? getTopicGrade(q.topicId);
+    insQ.run(
+      q.id,
+      q.topicId,
+      q.lessonId ?? null,
+      qGrade,
+      q.type,
+      q.level,
+      q.prompt,
+      q.correctAnswer,
+      q.explanation,
+      q.docPage,
+      q.pdfPage,
+      q.status,
+      q.isAiGenerated ? 1 : 0,
+      'SYSTEM_PDF',
+      now
     );
-    for (const q of OFFICIAL_QUESTION_BANK) {
-      insQ.run(
-        q.id,
-        q.topicId,
-        q.lessonId ?? null,
-        q.type,
-        q.level,
-        q.prompt,
-        q.correctAnswer,
-        q.explanation,
-        q.docPage,
-        q.pdfPage,
-        q.status,
-        q.isAiGenerated ? 1 : 0,
-        'SYSTEM_PDF',
-        now
-      );
-      if (q.options) {
+    if (q.options && q.options.length > 0) {
+      const existingOpts = checkOpts.get(q.id) as { cnt: number };
+      if (existingOpts.cnt === 0) {
         q.options.forEach((opt, idx) => {
           insOpt.run(q.id, opt, idx);
         });
       }
     }
   }
+  db.exec(`
+    UPDATE questions SET grade = 10 WHERE topic_id >= 100 AND topic_id < 120 AND grade != 10;
+    UPDATE questions SET grade = 12 WHERE topic_id >= 120 AND grade != 12;
+  `);
 
   // Seed sample classroom session for demo if empty
   const sessCount = db.prepare('SELECT COUNT(*) as count FROM classroom_sessions').get() as {
@@ -394,7 +427,13 @@ export function initDatabase() {
   );
   insSet.run(
     'data_policy',
-    'Dữ liệu học tập tuân thủ phạm vi Giáo dục địa phương TP Đà Nẵng lớp 11, bảo mật khoá API phía máy chủ và phân quyền giáo viên – học sinh.',
+    'Dữ liệu học tập tuân thủ phạm vi Giáo dục địa phương TP Đà Nẵng THPT (Lớp 10, 11, 12), bảo mật khoá API phía máy chủ và phân quyền giáo viên – học sinh.',
+    now
+  );
+  db.prepare(
+    `UPDATE system_settings SET value = ?, updated_at = ? WHERE key = 'data_policy' AND value LIKE '%phạm vi Giáo dục địa phương TP Đà Nẵng lớp 11%'`
+  ).run(
+    'Dữ liệu học tập tuân thủ phạm vi Giáo dục địa phương TP Đà Nẵng THPT (Lớp 10, 11, 12), bảo mật khoá API phía máy chủ và phân quyền giáo viên – học sinh.',
     now
   );
 }

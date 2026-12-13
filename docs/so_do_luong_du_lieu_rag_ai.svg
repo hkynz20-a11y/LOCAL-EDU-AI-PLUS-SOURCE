@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrDark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f2847"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="640" fill="#f8fafc"/>
+  <rect x="0" y="0" width="1200" height="64" fill="#0f2847"/>
+  <text x="600" y="40" text-anchor="middle" font-size="21" font-weight="700" fill="#ffffff">
+    SƠ ĐỒ LUỒNG DỮ LIỆU &amp; XỬ LÝ AI CHỐNG ẢO GIÁC (RAG + GEMINI API)
+  </text>
+
+  <!-- ROW 1: Input -> Normalize -> RAG Score -> Gate -->
+  <rect x="40" y="102" width="240" height="106" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="160" y="132" text-anchor="middle" font-size="14" font-weight="700" fill="#0f2847">1. Yêu cầu Người dùng</text>
+  <text x="160" y="156" text-anchor="middle" font-size="12" fill="#475569">Câu hỏi Chat / Giọng nói</text>
+  <text x="160" y="176" text-anchor="middle" font-size="12" fill="#475569">hoặc Yêu cầu Giáo án / Slide</text>
+  <text x="160" y="196" text-anchor="middle" font-size="11" fill="#1d4ed8">Lọc theo Lớp 10·11·12 / Chủ đề</text>
+
+  <line x1="282" y1="155" x2="322" y2="155" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrBlue)"/>
+
+  <rect x="326" y="102" width="245" height="106" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="448" y="132" text-anchor="middle" font-size="14" font-weight="700" fill="#0f2847">2. Chuẩn hoá Tiếng Việt</text>
+  <text x="448" y="156" text-anchor="middle" font-size="12" fill="#475569">Tách từ có dấu &amp; không dấu</text>
+  <text x="448" y="176" text-anchor="middle" font-size="12" fill="#475569">Loại bỏ từ dừng (stopwords)</text>
+  <text x="448" y="196" text-anchor="middle" font-size="11" fill="#1d4ed8">Tạo cụm từ ghép 2 âm tiết (Bigram)</text>
+
+  <line x1="573" y1="155" x2="613" y2="155" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrBlue)"/>
+
+  <rect x="617" y="102" width="275" height="106" rx="12" fill="#ffffff" stroke="#0f2847" stroke-width="2"/>
+  <text x="754" y="132" text-anchor="middle" font-size="14" font-weight="700" fill="#0f2847">3. Chấm điểm 99 Ngữ liệu RAG</text>
+  <text x="754" y="156" text-anchor="middle" font-size="12" fill="#475569">Score = Chủ đề + Cụm chính xác</text>
+  <text x="754" y="176" text-anchor="middle" font-size="12" fill="#475569">+ Từ khoá nhân vật + Bigram</text>
+  <text x="754" y="196" text-anchor="middle" font-size="11" fill="#1d4ed8">Chọn Top 4–5 đoạn cao điểm nhất</text>
+
+  <line x1="894" y1="155" x2="934" y2="155" stroke="#0f2847" stroke-width="2.5" marker-end="url(#arrDark)"/>
+
+  <rect x="938" y="102" width="222" height="106" rx="12" fill="#fefce8" stroke="#eab308" stroke-width="2"/>
+  <text x="1049" y="136" text-anchor="middle" font-size="14" font-weight="700" fill="#0f2847">4. Cổng kiểm chứng</text>
+  <text x="1049" y="160" text-anchor="middle" font-size="13" font-weight="700" fill="#854d0e">Đạt ngưỡng</text>
+  <text x="1049" y="182" text-anchor="middle" font-size="13" font-weight="700" fill="#854d0e">Score ≥ 10?</text>
+
+  <!-- Branch NO (Score < 10) -->
+  <path d="M 1049 210 L 1049 242 L 195 242 L 195 282" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrDark)"/>
+  <rect x="520" y="230" width="230" height="24" rx="12" fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+  <text x="635" y="246" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">
+    KHÔNG (Ngoài kho tài liệu GDĐP)
+  </text>
+
+  <rect x="40" y="286" width="310" height="114" rx="12" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5"/>
+  <text x="195" y="316" text-anchor="middle" font-size="14" font-weight="700" fill="#991b1b">Chặn suy diễn (Anti-Hallucination)</text>
+  <text x="195" y="342" text-anchor="middle" font-size="12" fill="#7f1d1d">Thông báo minh bạch:</text>
+  <text x="195" y="362" text-anchor="middle" font-size="11" fill="#7f1d1d">“Thông tin này chưa có trong kho học liệu</text>
+  <text x="195" y="380" text-anchor="middle" font-size="11" fill="#7f1d1d">GDĐP thành phố Đà Nẵng (Lớp 10, 11, 12).”</text>
+
+  <!-- Branch YES (Score >= 10) -->
+  <line x1="1049" y1="210" x2="1049" y2="282" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrBlue)"/>
+  <rect x="975" y="234" width="150" height="24" rx="12" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="1050" y="250" text-anchor="middle" font-size="11" font-weight="700" fill="#1d4ed8">CÓ (Đạt ngưỡng)</text>
+
+  <rect x="890" y="286" width="270" height="114" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="1025" y="316" text-anchor="middle" font-size="14" font-weight="700" fill="#0f2847">5. Đóng gói Ngữ cảnh gốc</text>
+  <text x="1025" y="340" text-anchor="middle" font-size="12" fill="#475569">Kèm Khối lớp + Số trang tài liệu</text>
+  <text x="1025" y="360" text-anchor="middle" font-size="12" fill="#475569">Ràng buộc System Instruction</text>
+  <text x="1025" y="380" text-anchor="middle" font-size="11" fill="#1d4ed8">Hoặc JSON Schema (5512 / Slide / Đề)</text>
+
+  <line x1="888" y1="343" x2="808" y2="343" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrBlue)"/>
+
+  <rect x="475" y="286" width="330" height="114" rx="12" fill="#0f2847"/>
+  <text x="640" y="316" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">6. Gọi Google Gemini API (Server)</text>
+  <text x="640" y="340" text-anchor="middle" font-size="12" fill="#dbeafe">Mô hình chính (Timeout 15s + Cooldown)</text>
+  <text x="640" y="360" text-anchor="middle" font-size="12" fill="#fde68a">Nếu lỗi 503 / 429 → Tự động chuyển:</text>
+  <text x="640" y="380" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Dự phòng gemini-3.1-flash-lite</text>
+
+  <!-- Arrow down to Row 3 -->
+  <line x1="640" y1="402" x2="640" y2="462" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrBlue)"/>
+
+  <!-- ROW 3: Output & Persistence -->
+  <rect x="40" y="466" width="765" height="134" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="422" y="496" text-anchor="middle" font-size="15" font-weight="700" fill="#0f2847">
+    7. Kết quả trả về minh bạch &amp; Trích dẫn chính xác
+  </text>
+  <rect x="60" y="512" width="230" height="72" rx="8" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="175" y="535" text-anchor="middle" font-size="12" font-weight="700" fill="#0f2847">A. Kiến thức chính thức</text>
+  <text x="175" y="555" text-anchor="middle" font-size="11" fill="#334155">Bám sát 100% tài liệu gốc</text>
+  <text x="175" y="572" text-anchor="middle" font-size="11" fill="#1d4ed8">Ghi rõ Trang sách / Trang PDF</text>
+
+  <rect x="307" y="512" width="230" height="72" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="422" y="535" text-anchor="middle" font-size="12" font-weight="700" fill="#0f2847">B. Kiến thức mở rộng</text>
+  <text x="422" y="555" text-anchor="middle" font-size="11" fill="#334155">Bổ trợ ngắn gọn liên quan</text>
+  <text x="422" y="572" text-anchor="middle" font-size="11" fill="#64748b">Phân tách rõ không gây nhầm lẫn</text>
+
+  <rect x="554" y="512" width="230" height="72" rx="8" fill="#fefce8" stroke="#fde68a" stroke-width="1"/>
+  <text x="669" y="535" text-anchor="middle" font-size="12" font-weight="700" fill="#0f2847">C. Liên hệ thực tiễn ĐN</text>
+  <text x="669" y="555" text-anchor="middle" font-size="11" fill="#334155">Vận dụng học tập &amp; Giảng dạy</text>
+  <text x="669" y="572" text-anchor="middle" font-size="11" fill="#854d0e">Hoặc bản nháp chờ GV duyệt</text>
+
+  <line x1="807" y1="533" x2="845" y2="533" stroke="#0f2847" stroke-width="2.5" marker-end="url(#arrDark)"/>
+
+  <rect x="850" y="466" width="310" height="134" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="1005" y="498" text-anchor="middle" font-size="14" font-weight="700" fill="#0f2847">8. Lưu vết &amp; Thống kê</text>
+  <text x="1005" y="524" text-anchor="middle" font-size="12" fill="#334155">Lưu lịch sử vào ai_conversations</text>
+  <text x="1005" y="546" text-anchor="middle" font-size="12" fill="#334155">Ghi nhật ký ai_usage (model, độ trễ)</text>
+  <text x="1005" y="568" text-anchor="middle" font-size="12" fill="#1d4ed8">Câu hỏi AI lưu trạng thái pending</text>
+</svg>
